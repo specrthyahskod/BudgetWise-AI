@@ -42,27 +42,27 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 
 * **Currency and work-hour references:** Shows cached or live foreign-exchange rates and a limited Australian student-visa hours reference. These tools do not determine legal compliance.
 * **Planning tax estimates:** Provides simplified calculations for selected countries. Residency, local taxes, levies, deductions, and individual visa or treaty conditions can change actual outcomes.
-* **Automated Transaction Categorization Pipeline:** Multi-class classification engine leveraging Scikit-Learn pipelines and Naive Bayes inference to map unstructured transaction payloads into standardized budgetary sectors[cite: 3].
+* **Automated Transaction Categorization Pipeline:** Multi-class classification engine leveraging Scikit-Learn pipelines and Naive Bayes inference to map unstructured transaction payloads into standardized budgetary sectors.
 * **Affordability estimates:** Compares a proposed purchase with the available budget and recently recorded spending. Results are limited by missing or incomplete entries.
 * **`.rcd` archives:** Weekly compressed JSON records use a 5-byte `BWRCD` signature and SHA-256 checksum. The checksum detects accidental corruption; it is not a digital signature and does not prove that an archive is authentic.
 * **Fortnight spending forecast:** Fits an ordinary least-squares trend to daily recorded expenses and projects remaining cycle spend.
 * **Multi-Platform Deployment Architecture:**
-  * **Desktop:** Standalone, single-file Windows PE binary (`.exe`) compiled via PyInstaller with bundled scikit-learn models and runtime asset resolvers[cite: 3].
-  * **Mobile:** Android APK compiled via Flutter runtime and the Serious Python bridge[cite: 3].
-  * **Cloud Infrastructure:** Asynchronous FastAPI service on Render providing OpenAPI/Swagger specs and stateless inference endpoints[cite: 3].
+  * **Desktop:** Standalone, single-file Windows PE binary (`.exe`) compiled via PyInstaller with bundled scikit-learn models and runtime asset resolvers.
+  * **Mobile:** Android APK compiled via Flutter runtime and the Serious Python bridge.
+  * **Cloud Infrastructure:** Asynchronous FastAPI service on Render providing OpenAPI/Swagger specs and stateless inference endpoints.
 
 ---
 
 ## 🚀 Technologies & Libraries
 
-* **Core Language:** Python 3.11+[cite: 3]
-* **User Interfaces:** PyQt5 (Desktop), Flet / Flutter (Mobile & PWA)[cite: 3]
-* **Backend Framework:** FastAPI, Uvicorn, Pydantic[cite: 3]
-* **Machine Learning & Analytics:** Scikit-Learn, NumPy, Pandas, Joblib[cite: 3]
-* **Data Serialization & Cryptography:** Gzip compression, Hashlib (SHA-256), Custom Binary Stream Structs (`.rcd`)[cite: 3]
-* **Data Visualization:** Matplotlib[cite: 3]
-* **External APIs:** Gemini API, REST Countries v3.1, Open Exchange Rates[cite: 3]
-* **Packaging & Tooling:** PyInstaller, Winreg Shell Integration, GitHub Actions, Android NDK[cite: 3]
+* **Core Language:** Python 3.11+
+* **User Interfaces:** PyQt5 (Desktop), Flet / Flutter (Mobile & PWA)
+* **Backend Framework:** FastAPI, Uvicorn, Pydantic
+* **Machine Learning & Analytics:** Scikit-Learn, NumPy, Pandas, Joblib
+* **Data Serialization & Cryptography:** Gzip compression, Hashlib (SHA-256), Custom Binary Stream Structs (`.rcd`)
+* **Data Visualization:** Matplotlib
+* **External APIs:** Gemini API, REST Countries v3.1, Open Exchange Rates
+* **Packaging & Tooling:** PyInstaller, Winreg Shell Integration, GitHub Actions, Android NDK
 
 ---
 
@@ -88,19 +88,19 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 
 ### v2.1.0
 * **Added Product Affordability Analyzer:**
-  * Integrated an interactive slide-out panel (`AffordabilityChatPanel`) into the primary desktop layout with dynamic UI signal toggles[cite: 6].
-  * Structured mathematical spending verifications across a Micro-velocity engine (< $2,000 AUD) and Macro Capital Runway checks ($\ge$ $2,000 AUD)[cite: 6].
-  * Built regex-driven natural language query tokenizers extracting currency values, currencies (AUD, USD, bucks), and product semantics[cite: 6].
-  * Incorporated student labor opportunity cost metrics calculated against statutory hourly wage baselines[cite: 6].
+  * Integrated an interactive slide-out panel (`AffordabilityChatPanel`) into the primary desktop layout with dynamic UI signal toggles.
+  * Structured mathematical spending verifications across a Micro-velocity engine (< $2,000 AUD) and Macro Capital Runway checks ($\ge$ $2,000 AUD).
+  * Built regex-driven natural language query tokenizers extracting currency values, currencies (AUD, USD, bucks), and product semantics.
+  * Incorporated student labor opportunity cost metrics calculated against statutory hourly wage baselines.
 * **Engine Architecture & Cloud API Updates:**
   * Integrated the `/api/v1/affordability/analyze` route into the FastAPI web platform.
   * Added offline random forest classifier training routines (`models/train_affordability.py`).
-  * Upgraded `FinancialReportPage` with weekly range filtering and direct `.rcd` archive packing[cite: 7].
+  * Upgraded `FinancialReportPage` with weekly range filtering and direct `.rcd` archive packing.
 
 ### v2.0.0
-* Migrated cloud backend architecture to FastAPI with OpenAPI documentation[cite: 3].
-* Integrated Ordinary Least Squares (OLS) regression models for fortnightly trajectory forecasting[cite: 3].
-* Implemented statutory student visa work condition validations (Subclass 500 fortnightly work-hour caps)[cite: 3].
+* Migrated cloud backend architecture to FastAPI with OpenAPI documentation.
+* Integrated Ordinary Least Squares (OLS) regression models for fortnightly trajectory forecasting.
+* Implemented statutory student visa work condition validations (Subclass 500 fortnightly work-hour caps).
 
 ---
 
@@ -108,8 +108,8 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 
 ### Prerequisites
 
-* Python 3.11 or higher[cite: 3]
-* Git[cite: 3]
+* Python 3.11 or higher
+* Git
 * pip 24.0+
 
 ### Step 1: Clone Repository & Initialize Environment
@@ -133,3 +133,16 @@ python main.py
 
 # Compile standalone Windows binary via specfile
 pyinstaller --noconfirm build_config.spec
+```
+
+### Build a Windows installer (Inno Setup 7)
+
+Install [Inno Setup 7](https://jrsoftware.org/isinfo.php). The build script checks `PATH` and the standard install directories for `ISCC.exe`. From PowerShell at the repository root, run:
+
+```powershell
+winget install --id JRSoftware.InnoSetup.7 -e -s winget -i
+python -m pip install -r requirements-build.txt
+.\scripts\build_windows.ps1 -Version "2.2.1"
+```
+
+The script removes only the root `dist/` and `build/` outputs, builds `dist/BudgetWise AI.exe`, then packages `dist/installer/BudgetWiseAI-Setup-2.2.1.exe`. The installer is per-user under Local AppData, creates a Start Menu shortcut, and offers an optional desktop shortcut. Uninstalling the app does not remove ledger/account data stored separately in AppData. Set the version argument for each release.

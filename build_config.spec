@@ -2,7 +2,7 @@
 
 import os
 import sys
-from PyInstaller.utils.hooks import collect_submodules, collect_data_files
+from PyInstaller.utils.hooks import collect_submodules
 
 block_cipher = None
 project_root = os.path.abspath(SPECPATH)
@@ -28,8 +28,12 @@ hidden_imports = (
     collect_submodules('utils') +
     collect_submodules('widgets') +
     collect_submodules('backend') +
-    collect_submodules('sklearn') +
     [
+        # The persisted expense classifier is a Pipeline[TfidfVectorizer, ComplementNB].
+        # Explicit imports avoid dragging optional sklearn backends/other Qt bindings in.
+        'sklearn.feature_extraction.text',
+        'sklearn.naive_bayes',
+        'sklearn.pipeline',
         'sklearn.utils._typedefs',
         'joblib',
         'numpy',
@@ -49,7 +53,11 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['node_modules', 'mobile', 'tests', 'build', 'dist'],
+    excludes=[
+        'node_modules', 'mobile', 'tests', 'build', 'dist',
+        'PyQt6', 'PySide2', 'PySide6', 'torch', 'matplotlib', 'IPython',
+        'zmq', 'tkinter', 'dask', 'tensorboard',
+    ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
