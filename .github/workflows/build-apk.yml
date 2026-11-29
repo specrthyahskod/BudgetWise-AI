@@ -46,15 +46,19 @@ jobs:
 
       - name: Build Standalone APK
         run: |
-          rm -rf mobile/dist-mobile mobile/build
-          flet build apk ./mobile --module-name "mobile_main" --project "BudgetWise-AI" --yes --flutter-build-args="--debug"
+          rm -rf mobile/build
+          flet build apk ./mobile --no-rich-output --module-name "mobile_main" --project "BudgetWise-AI" --product "BudgetWise AI" --org "com.flet" --bundle-id "com.flet.budgetwise_ai" --python-version "3.12" --build-number "${{ github.run_number }}" --yes --flutter-build-args="--debug"
+
+      - name: Verify APK output
+        run: |
+          apk_path="$(find mobile/build -type f -name '*.apk' -print -quit 2>/dev/null || true)"
+          test -n "$apk_path" || { echo "Flet completed without producing an APK"; exit 1; }
+          test -s "$apk_path" || { echo "APK is empty: $apk_path"; exit 1; }
+          ls -lh "$apk_path"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: BudgetWise-AI-Android-APK
-          path: |
-            mobile/build/apk/*.apk
-            mobile/dist-mobile/apk/*.apk
-            build/apk/*.apk
+          path: mobile/build/**/*.apk
           if-no-files-found: error

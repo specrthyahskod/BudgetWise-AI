@@ -1,33 +1,10 @@
 import flet as ft
-import os
-import sys
 import math
 import json
 import re
 from datetime import datetime, timedelta
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if PROJECT_ROOT not in sys.path:
-    sys.path.insert(0, PROJECT_ROOT)
-
-try:
-    import joblib
-    classifier_path = os.path.join(PROJECT_ROOT, "models", "expense_classifier.joblib")
-    ai_classifier = joblib.load(classifier_path) if os.path.exists(classifier_path) else None
-except Exception:
-    ai_classifier = None
-
-calculate_financial_health = None
-try:
-    import models.fin_math_model as fin_math
-    if hasattr(fin_math, "calculate_financial_health"):
-        calculate_financial_health = getattr(fin_math, "calculate_financial_health")
-    elif hasattr(fin_math, "calculate_safespend"):
-        calculate_financial_health = getattr(fin_math, "calculate_safespend")
-except Exception:
-    calculate_financial_health = None
-
-from models.rcd_format import RCDFileManager
+from rcd_format import RCDFileManager
 
 
 def get_fortnight_index(date_str: str) -> str:
@@ -60,17 +37,6 @@ def parse_purchase_amount(query: str):
 
 
 def classify_expense(desc: str) -> str:
-    if ai_classifier is not None:
-        try:
-            predicted = str(ai_classifier.predict([desc])[0]).strip().casefold()
-            aliases = {
-                "food": "Groceries", "groceries": "Groceries", "education": "Academic",
-                "academic": "Academic", "transport": "Transport", "shopping": "Entertainment",
-                "entertainment": "Entertainment", "utilities": "Utilities", "dining": "Dining",
-            }
-            return aliases.get(predicted, "Entertainment")
-        except Exception:
-            pass
     lower = desc.lower()
     if any(k in lower for k in ["woolworths", "coles", "groceries", "market", "food", "aldi"]):
         return "Groceries"
@@ -118,6 +84,7 @@ async def main(page: ft.Page):
                 raise ValueError("Saved mobile ledger must be an object.")
             saved_transactions = saved.get("transactions")
             saved_balance = float(saved.get("current_balance"))
+            saved_weekly_budget = float(saved.get("weekly_budget", weekly_budget))
             valid_categories = {"Groceries", "Transport", "Dining", "Utilities", "Academic", "Entertainment"}
             valid_transactions = (
                 isinstance(saved_transactions, list) and len(saved_transactions) <= 5000
@@ -131,9 +98,14 @@ async def main(page: ft.Page):
                     for t in saved_transactions
                 )
             )
-            if valid_transactions and math.isfinite(saved_balance) and -1_000_000 <= saved_balance <= 100_000_000:
+            if (
+                valid_transactions
+                and math.isfinite(saved_balance) and -100_000_000 <= saved_balance <= 100_000_000
+                and math.isfinite(saved_weekly_budget) and 0 < saved_weekly_budget <= 10_000_000
+            ):
                 transactions = saved_transactions
                 current_balance = saved_balance
+                weekly_budget = saved_weekly_budget
         except (ValueError, TypeError, json.JSONDecodeError):
             pass
 
@@ -197,15 +169,10 @@ async def main(page: ft.Page):
     card_safespend_val = ft.Text("$0.00/day", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400)
 
     def calculate_dashboard_metrics():
-        cutoff_7d = (datetime.now() - timedelta(days=6)).strftime("%Y-%m-%d")
-        week_spent = sum(t["amount"] for t in transactions if t["date"] >= cutoff_7d)
-        if calculate_financial_health is not None:
-            try:
-                res = calculate_financial_health(current_balance, week_spent, weekly_budget)
-                if isinstance(res, dict):
-                    return week_spent, res.get("remaining", weekly_budget - week_spent), res.get("safespend_daily", 0.0)
-            except Exception:
-                pass
+        today_date = datetime.now().date()
+        week_start = (today_date - timedelta(days=today_date.weekday())).isoformat()
+        week_end = today_date.isoformat()
+        week_spent = sum(t["amount"] for t in transactions if week_start <= t["date"] <= week_end)
         remaining = weekly_budget - week_spent
         days_left = max(1, 7 - datetime.now().weekday())
         daily_safespend = max(0.0, remaining / days_left) if remaining > 0 else 0.0
@@ -295,7 +262,7 @@ async def main(page: ft.Page):
     tx_cat = ft.Dropdown(
         label="Category",
         options=[
-            ft.dropdown.Option("Auto (AI Classify)"),
+            ft.dropdown.Option("Auto Categorize"),
             ft.dropdown.Option("Groceries"),
             ft.dropdown.Option("Transport"),
             ft.dropdown.Option("Dining"),
@@ -303,17 +270,65 @@ async def main(page: ft.Page):
             ft.dropdown.Option("Academic"),
             ft.dropdown.Option("Entertainment")
         ],
-        value="Auto (AI Classify)",
+        value="Auto Categorize",
         expand=2
     )
 
     tx_feedback = ft.Text("", size=11, color=ft.Colors.RED_300)
+    balance_input = ft.TextField(
+        label="Current balance (AUD)",
+        value=f"{current_balance:.2f}",
+        keyboard_type=ft.KeyboardType.NUMBER,
+        expand=1,
+    )
+    budget_input = ft.TextField(
+        label="Weekly budget (AUD)",
+        value=f"{weekly_budget:.2f}",
+        keyboard_type=ft.KeyboardType.NUMBER,
+        expand=1,
+    )
+    settings_feedback = ft.Text("Saved on this device only.", size=11, color=ft.Colors.GREY_400)
 
     async def persist_ledger():
         await preferences.set(
             "budgetwise.mobile.ledger.v1",
-            json.dumps({"current_balance": current_balance, "transactions": transactions}, ensure_ascii=False),
+            json.dumps(
+                {
+                    "current_balance": current_balance,
+                    "weekly_budget": weekly_budget,
+                    "transactions": transactions,
+                },
+                ensure_ascii=False,
+            ),
         )
+
+    async def save_settings_click(e):
+        nonlocal current_balance, weekly_budget
+        try:
+            new_balance = float(balance_input.value or "")
+            new_budget = float(budget_input.value or "")
+            if not math.isfinite(new_balance) or not -100_000_000 <= new_balance <= 100_000_000:
+                raise ValueError("Current balance must be between -$100,000,000 and $100,000,000.")
+            if not math.isfinite(new_budget) or not 0 < new_budget <= 10_000_000:
+                raise ValueError("Weekly budget must be between $0.01 and $10,000,000.")
+
+            current_balance = new_balance
+            weekly_budget = new_budget
+            settings_feedback.value = "Budget settings saved on this device."
+            settings_feedback.color = ft.Colors.GREEN_400
+            refresh_ledger()
+            await persist_ledger()
+            page.update()
+        except ValueError as err:
+            settings_feedback.value = str(err) if str(err) else "Enter valid numbers for both settings."
+            settings_feedback.color = ft.Colors.RED_300
+            page.update()
+        except Exception:
+            settings_feedback.value = "Could not save settings on this device. Try again."
+            settings_feedback.color = ft.Colors.RED_300
+            page.update()
+
+    save_settings_btn = ft.ElevatedButton("Save setup", on_click=save_settings_click)
 
     async def add_tx_click(e):
         try:
@@ -329,7 +344,7 @@ async def main(page: ft.Page):
                 return
 
             chosen_cat = tx_cat.value
-            if not chosen_cat or chosen_cat == "Auto (AI Classify)":
+            if not chosen_cat or chosen_cat == "Auto Categorize":
                 chosen_cat = classify_expense(desc)
 
             new_entry = {
@@ -345,7 +360,8 @@ async def main(page: ft.Page):
 
             tx_desc.value = ""
             tx_amt.value = ""
-            tx_cat.value = "Auto (AI Classify)"
+            tx_cat.value = "Auto Categorize"
+            balance_input.value = f"{current_balance:.2f}"
             refresh_ledger()
             await persist_ledger()
             page.update()
@@ -395,6 +411,9 @@ async def main(page: ft.Page):
         controls=[
             ft.Text("Financial Health & Velocity Ledger", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             metrics_row,
+            ft.Text("Planning setup", size=14, weight=ft.FontWeight.BOLD),
+            ft.Row([balance_input, budget_input, save_settings_btn], wrap=True),
+            settings_feedback,
             ft.Row([tx_desc, tx_amt, tx_cat, add_tx_btn], wrap=True),
             tx_feedback,
             ledger_container

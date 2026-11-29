@@ -1,0 +1,20 @@
+[project]
+name = "budgetwise-ai-mobile"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+
+[tool.flet]
+product = "BudgetWise AI"
+# Preserve Flet's previous default application ID so existing installs update
+# in place instead of creating a second BudgetWise icon on the device.
+org = "com.flet"
+bundle_id = "com.flet.budgetwise_ai"
+copyright = "Copyright 2026 Riddhiman Datta"
+
+[tool.flet.app]
+module = "mobile_main.py"
+
+[tool.flet.flutter.pubspec.dependency_overrides]
+# Flet 0.86.5 pins jni 1.0.0, while the generated Android plugins in the
+# build require jni 1.2.0. Remove this override after upgrading to Flet 1.0.4+.
+jni = "^1.2.0"
