@@ -11,10 +11,10 @@ COUNTRY_TAX_RULES = {
         "currency": "AUD ($)",
         "symbol": "$",
         "tax_authority": "ATO (Pay-As-You-Go / PAYG)",
-        "pension_name": "Superannuation Guarantee (11.5%)",
-        "pension_rate": 0.115,
-        "refund_scheme": "DASP Claimable on Departure (Net ~65%)",
-        "refund_retention": 0.65,
+        "pension_name": "Superannuation Guarantee (12%)",
+        "pension_rate": 0.12,
+        "refund_scheme": "Departure refund depends on fund components and tax status",
+        "refund_retention": None,
         "threshold_label": "Claim Tax-Free Threshold ($18,200 annual baseline)",
         "default_threshold": True,
         "calc": "calc_australia"
@@ -25,8 +25,8 @@ COUNTRY_TAX_RULES = {
         "tax_authority": "IRS (Federal Income Tax & F-1 Treaty)",
         "pension_name": "Social Security & Medicare (FICA Exempt for F-1)",
         "pension_rate": 0.0,
-        "refund_scheme": "IRS 1040-NR Refund Claim Potential",
-        "refund_retention": 1.0,
+        "refund_scheme": "Refund depends on filing and individual circumstances",
+        "refund_retention": None,
         "threshold_label": "Apply Student Tax Treaty Benefit ($2,000 baseline)",
         "default_threshold": True,
         "calc": "calc_usa"
@@ -37,8 +37,8 @@ COUNTRY_TAX_RULES = {
         "tax_authority": "HMRC (PAYE & National Insurance)",
         "pension_name": "Workplace Auto-Enrolment Pension (5%)",
         "pension_rate": 0.05,
-        "refund_scheme": "HMRC P85 Post-Departure Repayment",
-        "refund_retention": 0.85,
+        "refund_scheme": "Refund depends on filing and individual circumstances",
+        "refund_retention": None,
         "threshold_label": "Claim Personal Allowance (£12,570 annual tax-free)",
         "default_threshold": True,
         "calc": "calc_uk"
@@ -49,8 +49,8 @@ COUNTRY_TAX_RULES = {
         "tax_authority": "CRA (T1 Federal & Basic Personal Amount)",
         "pension_name": "Canada Pension Plan / CPP (5.95%)",
         "pension_rate": 0.0595,
-        "refund_scheme": "CRA T1 Return Refund Potential",
-        "refund_retention": 1.0,
+        "refund_scheme": "Refund depends on filing and individual circumstances",
+        "refund_retention": None,
         "threshold_label": "Claim Basic Personal Amount (CAD $15,705)",
         "default_threshold": True,
         "calc": "calc_canada"
@@ -61,8 +61,8 @@ COUNTRY_TAX_RULES = {
         "tax_authority": "Finanzamt (Lohnsteuer & Werkstudent Rules)",
         "pension_name": "Rentenversicherung / Pension (9.3%)",
         "pension_rate": 0.093,
-        "refund_scheme": "VBL / Pension Refund to Non-EU (after 24 mos)",
-        "refund_retention": 1.0,
+        "refund_scheme": "Refund depends on contribution history and eligibility",
+        "refund_retention": None,
         "threshold_label": "Werkstudent / Mini-Job Allowance (€12,348 annual)",
         "default_threshold": True,
         "calc": "calc_germany"
@@ -160,7 +160,7 @@ class TaxCalculator(QDialog):
         out_layout.addWidget(sep)
 
         self.lbl_pension = self.create_row(out_layout, "Employer/Employee Contribution:", "+$0.00", "#38BDF8")
-        self.lbl_refund = self.create_row(out_layout, "Departure Claim / Refund Potential:", "$0.00", "#FCD34D")
+        self.lbl_refund = self.create_row(out_layout, "Departure refund estimate:", "Not calculated", "#FCD34D")
 
         btn_close = QPushButton("Done")
         btn_close.setFixedHeight(36)
@@ -196,9 +196,21 @@ class TaxCalculator(QDialog):
 
     def apply_country_profile(self):
         rules = COUNTRY_TAX_RULES[self.current_country]
-        self.subtitle.setText(f"Tax framework made for international students under {rules['tax_authority']} for 2026-27.")
-        self.chk_threshold.setText(rules["threshold_label"])
-        self.chk_threshold.setChecked(rules["default_threshold"])
+        if self.current_country == "Australia":
+            self.subtitle.setText(
+                "Australian resident estimate for 2026–27 with full tax-free threshold. Excludes Medicare levy, offsets and individual circumstances; verify with the ATO."
+            )
+        else:
+            self.subtitle.setText(
+                f"A reliable {rules['tax_authority']} estimate is not available in this prototype. Check current official rules for your residency and location."
+            )
+        self.chk_threshold.setText(
+            "Assume full Australian resident tax-free threshold"
+            if self.current_country == "Australia"
+            else "Australian tax-free threshold (not applicable)"
+        )
+        self.chk_threshold.setChecked(True)
+        self.chk_threshold.setEnabled(False)
         
         sym = rules["symbol"]
         self.lbl_gross_info.setText(
@@ -208,9 +220,16 @@ class TaxCalculator(QDialog):
 
     def calculate_all(self):
         rules = COUNTRY_TAX_RULES[self.current_country]
-        calc_func = getattr(self, rules["calc"])
-        
         gross_fn = self.hourly_wage * self.hours_worked_fn
+        self.lbl_gross.setText(f"{rules['symbol']}{gross_fn:,.2f}")
+        if self.current_country != "Australia":
+            self.lbl_tax.setText("Not modeled")
+            self.lbl_net.setText("Not modeled")
+            self.lbl_pension.setText("Not modeled")
+            self.lbl_refund.setText("Not modeled")
+            return
+
+        calc_func = getattr(self, rules["calc"])
         annual_gross = gross_fn * 26.0
         is_threshold = self.chk_threshold.isChecked()
         
@@ -219,28 +238,29 @@ class TaxCalculator(QDialog):
         tax_fn = annual_tax / 26.0
         net_takehome = max(gross_fn - tax_fn, 0.0)
         pension_fn = (annual_pension / 26.0) if annual_pension > 0 else (gross_fn * rules["pension_rate"])
-        refund_fn = pension_fn * rules["refund_retention"]
 
         sym = rules["symbol"]
         self.lbl_gross.setText(f"{sym}{gross_fn:,.2f}")
         self.lbl_tax.setText(f"-{sym}{tax_fn:,.2f}")
         self.lbl_net.setText(f"{sym}{net_takehome:,.2f}")
         self.lbl_pension.setText(f"+{sym}{pension_fn:,.2f}")
-        self.lbl_refund.setText(f"Est. {sym}{refund_fn:,.2f} / fn")
+        self.lbl_refund.setText("Varies; check eligibility")
 
     def calc_australia(self, annual_gross, threshold_claimed):
         if threshold_claimed:
             if annual_gross <= 18200:
                 tax = 0.0
             elif annual_gross <= 45000:
-                tax = (annual_gross - 18200) * 0.16
+                tax = (annual_gross - 18200) * 0.15
             elif annual_gross <= 135000:
-                tax = 4288 + (annual_gross - 45000) * 0.30
+                tax = 4020 + (annual_gross - 45000) * 0.30
             else:
-                tax = 31288 + (annual_gross - 135000) * 0.37
+                tax = 31020 + (annual_gross - 135000) * 0.37 if annual_gross <= 190000 else 51370 + (annual_gross - 190000) * 0.45
         else:
             tax = annual_gross * 0.30
-        pension = annual_gross * 0.115
+        # ATO: resident rates apply from 1 July 2026; excludes Medicare levy and offsets.
+        # https://www.ato.gov.au/about-ato/new-legislation/in-detail/individuals/personal-income-tax-new-tax-cuts-for-every-australian-taxpayer
+        pension = annual_gross * 0.12
         return tax, pension
 
     def calc_usa(self, annual_gross, treaty_claimed):

@@ -22,7 +22,7 @@ class SocketIDIWorker(QThread):
                 "action": "REQUEST_IDI_LINK",
                 "email": self.email
             }
-            client.send(json.dumps(payload).encode("utf-8"))
+            client.sendall(json.dumps(payload).encode("utf-8") + b"\n")
 
             raw_response = client.recv(4096).decode("utf-8")
             data = json.loads(raw_response)

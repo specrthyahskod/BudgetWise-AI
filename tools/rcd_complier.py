@@ -267,16 +267,16 @@ class RCDViewerWindow(QMainWindow):
             self.export_btn.setEnabled(True)
 
         except InvalidRCDFileError as e:
-            # File was changed outside the app or is broken
-            self.lbl_status.setText("TAMPERED ❌")
+            # The archive checksum detects accidental corruption, not malicious edits.
+            self.lbl_status.setText("CHECKSUM MISMATCH ❌")
             self.lbl_status.setStyleSheet("color: #EF4444; border: none; background: transparent;")
             self.table.setRowCount(0)
             self.export_btn.setEnabled(False)
             QMessageBox.critical(
                 self,
-                "Archive Security Error",
-                f"The selected file failed security checks:\n\n{e}\n\n"
-                "This file was modified or corrupted outside BudgetWise AI."
+                "Archive Integrity Check Failed",
+                f"The selected archive could not be validated:\n\n{e}\n\n"
+                "A checksum mismatch can indicate an incomplete or corrupted file. The checksum is not a digital signature and cannot prove who created or modified an archive."
             )
         except Exception as e:
             QMessageBox.critical(self, "Read Error", f"Unable to open .rcd archive:\n{e}")

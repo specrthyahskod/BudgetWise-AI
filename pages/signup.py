@@ -1,6 +1,7 @@
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QPushButton
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
+import re
 
 from utils.excel_manager import save_user_to_excel
 
@@ -23,18 +24,21 @@ class Signup(QWidget):
         heading.setStyleSheet("color: #111827;")
 
         self.fullname_input = QLineEdit()
+        self.fullname_input.setMaxLength(100)
         self.fullname_input.setPlaceholderText("Full Name")
         self.fullname_input.setFixedWidth(280)
         self.fullname_input.setFixedHeight(38)
         self.fullname_input.setStyleSheet("background-color: white; border-radius: 5px; padding: 5px;")
 
         self.email_input = QLineEdit()
+        self.email_input.setMaxLength(254)
         self.email_input.setPlaceholderText("Email Address")
         self.email_input.setFixedWidth(280)
         self.email_input.setFixedHeight(38)
         self.email_input.setStyleSheet("background-color: white; border-radius: 5px; padding: 5px;")
 
         self.password_input = QLineEdit()
+        self.password_input.setMaxLength(256)
         self.password_input.setPlaceholderText("Password")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.password_input.setFixedWidth(280)
@@ -42,6 +46,7 @@ class Signup(QWidget):
         self.password_input.setStyleSheet("background-color: white; border-radius: 5px; padding: 5px;")
 
         self.confirm_password_input = QLineEdit()
+        self.confirm_password_input.setMaxLength(256)
         self.confirm_password_input.setPlaceholderText("Confirm Password")
         self.confirm_password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.confirm_password_input.setFixedWidth(280)
@@ -105,6 +110,15 @@ class Signup(QWidget):
             self.error_label.setText("Please fill in all fields.")
             return
 
+        if (len(fullname) > 100 or fullname.startswith(("=", "+", "-", "@"))
+                or not re.fullmatch(r"[A-Za-z0-9][^\s@]*@[^\s@]+\.[^\s@]+", email)):
+            self.error_label.setText("Enter a valid email address and a name under 100 characters.")
+            return
+
+        if len(password) < 10 or len(password) > 256:
+            self.error_label.setText("Use a password between 10 and 256 characters.")
+            return
+
         if password != confirm_password:
             self.error_label.setText("Passwords do not match.")
             return
@@ -114,5 +128,4 @@ class Signup(QWidget):
             self.error_label.setText("")
             self.signup_successful.emit(fullname)
         except Exception as e:
-            self.error_label.setText("Failed to save registration data.")
-            print(f"Error saving to Excel: {e}")
+            self.error_label.setText(str(e) if isinstance(e, ValueError) else "Failed to save registration data.")

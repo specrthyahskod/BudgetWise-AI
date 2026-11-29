@@ -3,8 +3,6 @@ import os
 import sys
 import math
 import json
-import gzip
-import hashlib
 import re
 from datetime import datetime, timedelta
 
@@ -29,33 +27,48 @@ try:
 except Exception:
     calculate_financial_health = None
 
-pack_rcd = None
-unpack_rcd = None
-try:
-    import models.rcd_format as rcd_module
-    if hasattr(rcd_module, "pack_rcd"):
-        pack_rcd = getattr(rcd_module, "pack_rcd")
-    elif hasattr(rcd_module, "RCDHandler") and hasattr(getattr(rcd_module, "RCDHandler"), "pack"):
-        pack_rcd = getattr(getattr(rcd_module, "RCDHandler"), "pack")
-
-    if hasattr(rcd_module, "unpack_rcd"):
-        unpack_rcd = getattr(rcd_module, "unpack_rcd")
-    elif hasattr(rcd_module, "RCDHandler") and hasattr(getattr(rcd_module, "RCDHandler"), "unpack"):
-        unpack_rcd = getattr(getattr(rcd_module, "RCDHandler"), "unpack")
-except Exception:
-    pack_rcd, unpack_rcd = None, None
+from models.rcd_format import RCDFileManager
 
 
 def get_fortnight_index(date_str: str) -> str:
     dt = datetime.strptime(date_str, "%Y-%m-%d")
-    fn = (dt.timetuple().tm_yday - 1) // 14 + 1
-    return f"{dt.year}-FN{fn:02d}"
+    date_value = dt.date()
+    # Home Affairs defines a fortnight as 14 days starting on Monday.
+    anchor = datetime(1970, 1, 5).date()
+    start = date_value - timedelta(days=(date_value - anchor).days % 14)
+    # Use the actual start date: ordinal fortnight numbers can shift at New Year.
+    return start.isoformat()
+
+
+def parse_purchase_amount(query: str):
+    if not isinstance(query, str) or len(query) > 500:
+        return None
+    number = r"(\d+(?:,\d{3})*(?:\.\d{1,2})?)"
+    explicit = re.compile(
+        rf"(?:\$\s*|\b(?:AUD|dollars?|bucks)\s*){number}|{number}\s*(?:AUD|dollars?|bucks)\b",
+        re.IGNORECASE,
+    )
+    explicit_matches = [next(group for group in match.groups() if group) for match in explicit.finditer(query)]
+    if explicit_matches:
+        if len(explicit_matches) != 1:
+            return None
+        return float(explicit_matches[0].replace(",", ""))
+    plain_number = re.fullmatch(rf"\s*{number}\s*", query)
+    if not plain_number:
+        return None
+    return float(plain_number.group(1).replace(",", ""))
 
 
 def classify_expense(desc: str) -> str:
     if ai_classifier is not None:
         try:
-            return str(ai_classifier.predict([desc])[0])
+            predicted = str(ai_classifier.predict([desc])[0]).strip().casefold()
+            aliases = {
+                "food": "Groceries", "groceries": "Groceries", "education": "Academic",
+                "academic": "Academic", "transport": "Transport", "shopping": "Entertainment",
+                "entertainment": "Entertainment", "utilities": "Utilities", "dining": "Dining",
+            }
+            return aliases.get(predicted, "Entertainment")
         except Exception:
             pass
     lower = desc.lower()
@@ -72,13 +85,14 @@ def classify_expense(desc: str) -> str:
     return "Entertainment"
 
 
-def main(page: ft.Page):
+async def main(page: ft.Page):
     page.title = "BudgetWise AI - Mobile Financial Companion"
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 16
     page.scroll = None
 
-    auth_state = {"logged_in": False, "username": "Student"}
+    auth_state = {"logged_in": False, "username": "Demo Student"}
+    preferences = ft.SharedPreferences()
     current_balance = 2850.00
     weekly_budget = 500.00
 
@@ -95,92 +109,56 @@ def main(page: ft.Page):
         {"date": (today - timedelta(days=26)).strftime("%Y-%m-%d"), "category": "Academic", "description": "Reference Books", "amount": 55.00}
     ]
 
+    # Keep the mobile ledger on this device. This is demo/local storage, not account sync.
+    saved_ledger = await preferences.get("budgetwise.mobile.ledger.v1")
+    if isinstance(saved_ledger, str) and len(saved_ledger) <= 8 * 1024 * 1024:
+        try:
+            saved = json.loads(saved_ledger)
+            if not isinstance(saved, dict):
+                raise ValueError("Saved mobile ledger must be an object.")
+            saved_transactions = saved.get("transactions")
+            saved_balance = float(saved.get("current_balance"))
+            valid_categories = {"Groceries", "Transport", "Dining", "Utilities", "Academic", "Entertainment"}
+            valid_transactions = (
+                isinstance(saved_transactions, list) and len(saved_transactions) <= 5000
+                and all(
+                    isinstance(t, dict)
+                    and isinstance(t.get("date"), str)
+                    and datetime.strptime(t["date"], "%Y-%m-%d")
+                    and isinstance(t.get("description"), str) and 0 < len(t["description"]) <= 200
+                    and t.get("category") in valid_categories
+                    and math.isfinite(float(t.get("amount"))) and 0 < float(t["amount"]) <= 1_000_000
+                    for t in saved_transactions
+                )
+            )
+            if valid_transactions and math.isfinite(saved_balance) and -1_000_000 <= saved_balance <= 100_000_000:
+                transactions = saved_transactions
+                current_balance = saved_balance
+        except (ValueError, TypeError, json.JSONDecodeError):
+            pass
+
     # ---------------- 1. AUTH VIEW ----------------
-    auth_mode = "login"
-    auth_title = ft.Text("Welcome Back", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
-    auth_subtitle = ft.Text("Sign in to sync your financial ledger", size=12, color=ft.Colors.GREY_400)
-    username_field = ft.TextField(label="Username or Email", prefix_icon=ft.Icons.PERSON, width=380)
-    password_field = ft.TextField(label="Password", password=True, can_reveal_password=True, prefix_icon=ft.Icons.LOCK, width=380)
-    confirm_pass_field = ft.TextField(label="Confirm Password", password=True, can_reveal_password=True, prefix_icon=ft.Icons.LOCK_CLOCK, width=380, visible=False)
+    auth_title = ft.Text("BudgetWise Demo", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
+    auth_subtitle = ft.Text("Sample ledger stored on this device. Account sign-in and cloud sync are not available in this build. Do not enter a real password.", size=12, color=ft.Colors.GREY_400, text_align=ft.TextAlign.CENTER)
+    username_field = ft.TextField(label="Display name (optional)", value="Demo Student", prefix_icon=ft.Icons.PERSON)
     auth_error_lbl = ft.Text("", size=12, color=ft.Colors.RED_400)
 
-    submit_auth_text = ft.Text("Sign In", size=14, weight=ft.FontWeight.BOLD)
-    toggle_link_text = ft.Text("Don't have an account? Sign Up", size=12)
-    forgot_link_text = ft.Text("Forgot password?", size=12)
-
-    def set_auth_mode(mode: str):
-        nonlocal auth_mode
-        auth_mode = mode
-        auth_error_lbl.value = ""
-        if mode == "login":
-            auth_title.value = "Welcome to BudgetWise"
-            auth_subtitle.value = "Sign in to access your international student financial engine"
-            confirm_pass_field.visible = False
-            password_field.visible = True
-            submit_auth_text.value = "Sign In"
-            toggle_link_text.value = "Don't have an account? Sign Up"
-            forgot_link.visible = True
-        elif mode == "signup":
-            auth_title.value = "Create BudgetWise Account"
-            auth_subtitle.value = "Track foreign exchange, wage caps, and weekly budgets"
-            confirm_pass_field.visible = True
-            password_field.visible = True
-            submit_auth_text.value = "Register"
-            toggle_link_text.value = "Already have an account? Log In"
-            forgot_link.visible = False
-        else:
-            auth_title.value = "Reset Password"
-            auth_subtitle.value = "Enter your registered email to reset credentials"
-            confirm_pass_field.visible = False
-            password_field.visible = False
-            submit_auth_text.value = "Send Reset Link"
-            toggle_link_text.value = "Remembered password? Log In"
-            forgot_link.visible = False
-        page.update()
+    submit_auth_text = ft.Text("Continue with demo data", size=14, weight=ft.FontWeight.BOLD)
 
     def handle_auth_submit(e):
-        user = (username_field.value or "").strip()
-        pwd = (password_field.value or "").strip()
-
-        if not user:
-            auth_error_lbl.value = "Please enter a valid username/email."
-            page.update()
-            return
-
-        if auth_mode == "login":
-            if not pwd:
-                auth_error_lbl.value = "Please enter your password."
-                page.update()
-                return
-            auth_state["logged_in"] = True
-            auth_state["username"] = user
-            header_user_tag.value = f"Logged as: {user}"
-            switch_to_app()
-        elif auth_mode == "signup":
-            confirm = (confirm_pass_field.value or "").strip()
-            if not pwd or pwd != confirm:
-                auth_error_lbl.value = "Passwords do not match or are empty."
-                page.update()
-                return
-            auth_state["logged_in"] = True
-            auth_state["username"] = user
-            header_user_tag.value = f"Logged as: {user}"
-            switch_to_app()
-        else:
-            auth_error_lbl.value = "Password reset instructions dispatched."
-            page.update()
+        user = (username_field.value or "Demo Student").strip()[:50] or "Demo Student"
+        auth_state["logged_in"] = True
+        auth_state["username"] = user
+        header_user_tag.value = f"Demo: {user}"
+        switch_to_app()
 
     submit_auth_btn = ft.ElevatedButton(
         content=submit_auth_text,
         on_click=handle_auth_submit,
         bgcolor=ft.Colors.BLUE_700,
         color=ft.Colors.WHITE,
-        width=380,
         height=45
     )
-    toggle_link = ft.TextButton(content=toggle_link_text, on_click=lambda _: set_auth_mode("signup" if auth_mode == "login" else "login"))
-    forgot_link = ft.TextButton(content=forgot_link_text, on_click=lambda _: set_auth_mode("reset"))
-
     auth_card = ft.Container(
         content=ft.Column(
             [
@@ -189,19 +167,29 @@ def main(page: ft.Page):
                 auth_subtitle,
                 auth_error_lbl,
                 username_field,
-                password_field,
-                confirm_pass_field,
                 submit_auth_btn,
-                ft.Row([toggle_link, forgot_link], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, width=380)
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             spacing=10
         ),
-        padding=24,
+        padding=20,
         bgcolor=ft.Colors.BLUE_GREY_900,
         border_radius=12
     )
-    auth_view = ft.Container(content=auth_card, alignment=ft.Alignment(0, 0), padding=20, expand=True, visible=True)
+    auth_view = ft.Container(content=auth_card, alignment=ft.Alignment(0, 0), padding=8, expand=True, visible=True)
+
+    def resize_auth(e=None):
+        available = page.width or 400
+        field_width = max(200, min(380, available - 96))
+        username_field.width = field_width
+        auth_subtitle.width = field_width
+        submit_auth_btn.width = field_width
+        auth_card.width = field_width + 40
+        if e is not None:
+            page.update()
+
+    resize_auth()
+    page.on_resize = resize_auth
 
     # ---------------- 2. DASHBOARD VIEW ----------------
     card_balance_val = ft.Text(f"${current_balance:,.2f} AUD", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
@@ -209,7 +197,7 @@ def main(page: ft.Page):
     card_safespend_val = ft.Text("$0.00/day", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400)
 
     def calculate_dashboard_metrics():
-        cutoff_7d = (datetime.now() - timedelta(days=7)).strftime("%Y-%m-%d")
+        cutoff_7d = (datetime.now() - timedelta(days=6)).strftime("%Y-%m-%d")
         week_spent = sum(t["amount"] for t in transactions if t["date"] >= cutoff_7d)
         if calculate_financial_health is not None:
             try:
@@ -278,16 +266,21 @@ def main(page: ft.Page):
 
     def refresh_ledger():
         ledger_rows_column.controls.clear()
-        for t in reversed(transactions):
+        for t in sorted(transactions, key=lambda tx: tx["date"], reverse=True):
             row_item = ft.Container(
-                content=ft.Row(
+                content=ft.Column(
                     [
-                        ft.Text(t["date"], size=12, width=110),
-                        ft.Text(t["category"], size=12, weight=ft.FontWeight.W_500, width=120),
-                        ft.Text(t["description"], size=12, expand=True),
-                        ft.Text(f"-${t['amount']:,.2f}", size=12, color=ft.Colors.RED_400, weight=ft.FontWeight.BOLD, width=100, text_align=ft.TextAlign.RIGHT),
+                        ft.Row(
+                            [
+                                ft.Text(t["date"], size=11),
+                                ft.Text(t["category"], size=12, weight=ft.FontWeight.W_500, expand=True),
+                                ft.Text(f"-${t['amount']:,.2f}", size=12, color=ft.Colors.RED_400, weight=ft.FontWeight.BOLD),
+                            ],
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        ),
+                        ft.Text(t["description"], size=12, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
                     ],
-                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN
+                    spacing=4,
                 ),
                 padding=ft.Padding(10, 8, 10, 8),
                 bgcolor=ft.Colors.BLUE_GREY_900,
@@ -297,7 +290,7 @@ def main(page: ft.Page):
         update_metric_cards()
         refresh_reports()
 
-    tx_desc = ft.TextField(label="Transaction Note", hint_text="e.g. Woolworths grocs or Opal card", expand=3)
+    tx_desc = ft.TextField(label="Transaction Note", hint_text="e.g. Woolworths groceries or Opal card", expand=3, max_length=200)
     tx_amt = ft.TextField(label="Cost (AUD)", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
     tx_cat = ft.Dropdown(
         label="Category",
@@ -314,11 +307,25 @@ def main(page: ft.Page):
         expand=2
     )
 
-    def add_tx_click(e):
+    tx_feedback = ft.Text("", size=11, color=ft.Colors.RED_300)
+
+    async def persist_ledger():
+        await preferences.set(
+            "budgetwise.mobile.ledger.v1",
+            json.dumps({"current_balance": current_balance, "transactions": transactions}, ensure_ascii=False),
+        )
+
+    async def add_tx_click(e):
         try:
             val = float(tx_amt.value or 0.0)
             desc = (tx_desc.value or "").strip()
-            if val <= 0 or not desc:
+            if not math.isfinite(val) or not 0 < val <= 1_000_000:
+                tx_feedback.value = "Enter an amount from $0.01 to $1,000,000."
+                page.update()
+                return
+            if not desc or len(desc) > 200:
+                tx_feedback.value = "Add a note with 1–200 characters."
+                page.update()
                 return
 
             chosen_cat = tx_cat.value
@@ -334,14 +341,20 @@ def main(page: ft.Page):
             transactions.append(new_entry)
             nonlocal current_balance
             current_balance -= val
+            tx_feedback.value = ""
 
             tx_desc.value = ""
             tx_amt.value = ""
             tx_cat.value = "Auto (AI Classify)"
             refresh_ledger()
+            await persist_ledger()
+            page.update()
+        except (TypeError, ValueError):
+            tx_feedback.value = "Enter a valid amount."
             page.update()
         except Exception:
-            pass
+            tx_feedback.value = "Could not save this transaction on this device."
+            page.update()
 
     add_tx_btn = ft.ElevatedButton(
         content=ft.Text("Log Transaction"),
@@ -354,10 +367,7 @@ def main(page: ft.Page):
     ledger_header = ft.Container(
         content=ft.Row(
             [
-                ft.Text("Date", weight=ft.FontWeight.BOLD, size=13, width=110),
-                ft.Text("Category", weight=ft.FontWeight.BOLD, size=13, width=120),
-                ft.Text("Description", weight=ft.FontWeight.BOLD, size=13, expand=True),
-                ft.Text("Amount", weight=ft.FontWeight.BOLD, size=13, width=100, text_align=ft.TextAlign.RIGHT),
+                ft.Text("Recent transactions", weight=ft.FontWeight.BOLD, size=13),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN
         ),
@@ -386,6 +396,7 @@ def main(page: ft.Page):
             ft.Text("Financial Health & Velocity Ledger", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             metrics_row,
             ft.Row([tx_desc, tx_amt, tx_cat, add_tx_btn], wrap=True),
+            tx_feedback,
             ledger_container
         ],
         spacing=12,
@@ -404,27 +415,43 @@ def main(page: ft.Page):
             w = float(calc_wage_input.value or 0.0)
             h = float(calc_hours_input.value or 0.0)
             weeks = float(calc_weeks_input.value or 0.0)
+            if not all(math.isfinite(v) for v in (w, h, weeks)) or not 0 < w <= 10_000 or not 0 <= h <= 168 or not 1 <= weeks <= 52:
+                raise ValueError("Use a wage up to $10,000/hr, 0–168 hours/fortnight, and a 1–52 week runway.")
 
             is_visa_compliant = h <= 48
-            visa_badge = "COMPLIANT ✅ (<= 48 hrs/fn)" if is_visa_compliant else "BREACH RISK ⚠️ (> 48 hrs/fn limit)"
-
-            tax_rate = min(0.45, max(0.08, 0.12 + 0.35 / (1.0 + math.exp(-0.04 * (w - 25.0)))))
+            visa_badge = "Within standard 48-hour check" if is_visa_compliant else "Above standard 48-hour check"
             gross_fn = w * h
-            tax_withheld = gross_fn * tax_rate
+            annual_gross = gross_fn * 26
+            # 2026–27 Australian resident rates; excludes Medicare levy, offsets,
+            # non-resident rates and individual circumstances. ATO source:
+            # https://www.ato.gov.au/tax-rates-and-codes/tax-rates-australian-residents
+            if annual_gross <= 18_200:
+                annual_tax = 0.0
+            elif annual_gross <= 45_000:
+                annual_tax = (annual_gross - 18_200) * 0.15
+            elif annual_gross <= 135_000:
+                annual_tax = 4_020 + (annual_gross - 45_000) * 0.30
+            elif annual_gross <= 190_000:
+                annual_tax = 31_020 + (annual_gross - 135_000) * 0.37
+            else:
+                annual_tax = 51_370 + (annual_gross - 190_000) * 0.45
+            tax_withheld = annual_tax / 26
             net_fn = gross_fn - tax_withheld
-            super_fn = gross_fn * 0.115
+            # General super guarantee rate is 12% from 1 July 2025 (ATO).
+            super_fn = gross_fn * 0.12
 
             total_projected_net = (net_fn / 2) * weeks
 
             calc_output_text.value = (
-                f"=== STATUTORY VISA & RUNWAY SIMULATION ===\n"
-                f"• Visa Work Status: {visa_badge}\n"
+                f"=== PLANNING ESTIMATE (AUD) ===\n"
+                f"• Standard student-visa hours check: {visa_badge}\n"
                 f"• Fortnight Gross Earnings: ${gross_fn:,.2f} AUD\n"
-                f"• Estimated Tax Withheld ({tax_rate * 100:.1f}%): -${tax_withheld:,.2f} AUD\n"
+                f"• Estimated Resident Income Tax: -${tax_withheld:,.2f} AUD/fn\n"
                 f"• Fortnight Take-Home Net: ${net_fn:,.2f} AUD\n"
-                f"• Employer Pension/Super (11.5%): +${super_fn:,.2f} AUD\n\n"
+                f"• Indicative Employer Super (12%): +${super_fn:,.2f} AUD\n\n"
                 f"• Projected Semester Net Capital ({weeks:.0f} wks): ${total_projected_net:,.2f} AUD\n"
-                f"• Safe Weekly Disposable Budget: ${net_fn / 2:,.2f} AUD/week"
+                f"• Indicative Weekly Net: ${net_fn / 2:,.2f} AUD/week\n\n"
+                f"Estimate assumes an Australian tax resident earning the same amount for a full year. It excludes Medicare levy, offsets and other personal factors. The 48-hour check is the standard Subclass 500 limit while study is in session; exceptions and scheduled breaks apply. Verify your own tax and visa conditions."
             )
             page.update()
         except Exception as err:
@@ -441,7 +468,7 @@ def main(page: ft.Page):
     calculator_view = ft.Column(
         controls=[
             ft.Text("Student Financial & Compliance Calculator", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
-            ft.Text("Simulate Subclass 500 visa hours, progressive withholdings, and semester runways.", size=12, color=ft.Colors.GREY_400),
+            ft.Text("Australian resident tax estimate and standard student-visa hours check. Verify rules for your circumstances.", size=12, color=ft.Colors.GREY_400),
             ft.Row([calc_wage_input, calc_hours_input, calc_weeks_input]),
             calc_btn,
             ft.Container(content=calc_output_text, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
@@ -550,6 +577,12 @@ def main(page: ft.Page):
         hint_text="Ask your affordability query...",
         expand=True
     )
+    afford_wage_input = ft.TextField(
+        label="Optional net hourly pay (AUD)",
+        hint_text="Leave blank to skip work-hour estimate",
+        keyboard_type=ft.KeyboardType.NUMBER,
+        width=260,
+    )
     afford_output = ft.Text(size=12, weight=ft.FontWeight.W_400)
 
     def run_affordability_calc(e):
@@ -557,23 +590,30 @@ def main(page: ft.Page):
         if not query:
             return
 
-        price_match = re.findall(r"(?:\$|\b)\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:bucks|aud|dollars|\$|\b)", query, flags=re.IGNORECASE)
-        if not price_match:
-            price_match = re.findall(r"\b\d+(?:,\d{3})*(?:\.\d{1,2})?\b", query)
-
-        if not price_match:
+        cost = parse_purchase_amount(query)
+        if cost is None:
             afford_output.value = "⚠️ Unrecognized Price: Please state an amount in AUD (e.g. $450 or 1200 AUD)."
             page.update()
             return
 
-        cost = float(price_match[0].replace(",", ""))
+        if not math.isfinite(cost) or not 0 < cost <= 100_000_000:
+            afford_output.value = "Enter an amount from $0.01 to $100,000,000 AUD."
+            page.update()
+            return
         item_name = query
         for stop in [r"can i buy", r"can i afford", r"bucks", r"aud", r"dollars", r"\$", r"\bfor\b", r"\ban\b", r"\ba\b"]:
             item_name = re.sub(stop, "", item_name, flags=re.IGNORECASE)
         item_name = re.sub(r"\b\d+(?:,\d{3})*(?:\.\d+)?\b", "", item_name).strip(" ,.-").capitalize() or "Requested Item"
 
-        hourly_wage = 22.50
-        work_hours = cost / hourly_wage
+        try:
+            hourly_wage = float(afford_wage_input.value) if (afford_wage_input.value or "").strip() else None
+            if hourly_wage is not None and (not math.isfinite(hourly_wage) or not 0 < hourly_wage <= 10_000):
+                raise ValueError
+        except ValueError:
+            afford_output.value = "Hourly pay must be between $0.01 and $10,000 AUD, or left blank."
+            page.update()
+            return
+        work_hours_line = f"• Work-time estimate: {cost / hourly_wage:.1f} hours at your entered net rate\n" if hourly_wage else ""
         rem_bal = current_balance - cost
 
         if cost < 2000.0:
@@ -593,12 +633,17 @@ def main(page: ft.Page):
             afford_output.value = (
                 f"=== {verdict} (Micro Velocity Engine < $2,000) ===\n"
                 f"{msg}\n\n"
-                f"• Opportunity Shift Cost: {work_hours:.1f} hours of part-time labor\n"
+                f"{work_hours_line}"
                 f"• Projected Balance: ${rem_bal:,.2f} AUD\n"
                 f"• Daily SafeSpend Allowance: ${daily_ss:,.2f}/day"
             )
         else:
-            emergency_reserve = 1875.00
+            reserve_cutoff = (datetime.now() - timedelta(days=21)).strftime("%Y-%m-%d")
+            today_key = datetime.now().strftime("%Y-%m-%d")
+            emergency_reserve = sum(
+                float(t["amount"]) for t in transactions
+                if reserve_cutoff <= t["date"] <= today_key
+            )
             surplus = rem_bal - emergency_reserve
 
             if current_balance < cost:
@@ -614,8 +659,7 @@ def main(page: ft.Page):
             afford_output.value = (
                 f"=== {verdict} (Macro Capital Runway Engine ≥ $2,000) ===\n"
                 f"{msg}\n\n"
-                f"• Opportunity Shift Cost: {work_hours:.1f} hours of part-time labor\n"
-                f"• Preserved Runway Buffer: ${emergency_reserve:,.2f} AUD\n"
+                f"{work_hours_line}• 21-day recorded-spend reserve: ${emergency_reserve:,.2f} AUD\n"
                 f"• Post-Purchase Surplus: ${surplus:,.2f} AUD"
             )
         page.update()
@@ -630,8 +674,9 @@ def main(page: ft.Page):
     affordability_view = ft.Column(
         controls=[
             ft.Text("Affordability Decision Engine", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
-            ft.Text("Evaluates spending queries against micro-velocity limits (<$2k) and macro emergency capital runways (≥$2k).", size=12, color=ft.Colors.GREY_400),
-            ft.Row([afford_query_input, afford_calc_btn]),
+            ft.Text("Planning estimate from your balance and recorded spending; this is not financial advice.", size=12, color=ft.Colors.GREY_400),
+            ft.Row([afford_query_input, afford_calc_btn], wrap=True),
+            afford_wage_input,
             ft.Container(content=afford_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
         ],
         spacing=14,
@@ -642,54 +687,54 @@ def main(page: ft.Page):
 
     # ---------------- 6. ARCHIVES VIEW (.rcd) ----------------
     rcd_status_output = ft.Text("No archive created in this session.", size=12, color=ft.Colors.GREY_400)
+    archive_picker = ft.FilePicker()
 
-    def pack_rcd_archive(e):
+    async def pack_rcd_archive(e):
         try:
-            total_spent = sum(t["amount"] for t in transactions)
-            payload_dict = {
-                "user": auth_state["username"],
-                "period": {
-                    "start": (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d"),
-                    "end": datetime.now().strftime("%Y-%m-%d")
+            today_date = datetime.now().date()
+            week_start_date = today_date - timedelta(days=today_date.weekday())
+            week_start = week_start_date.strftime("%Y-%m-%d")
+            week_end = today_date.strftime("%Y-%m-%d")
+            week_records = [t for t in transactions if week_start <= t["date"] <= week_end]
+            total_spent = sum(float(t["amount"]) for t in week_records)
+            archive_bytes = RCDFileManager.pack_weekly_data(
+                username=auth_state["username"],
+                week_start=week_start,
+                week_end=week_end,
+                transactions=week_records,
+                summary_metrics={
+                    "total_expenses": round(total_spent, 2),
+                    "transaction_count": len(week_records),
+                    "currency": "AUD",
                 },
-                "summary": {
-                    "total_expenses": total_spent,
-                    "transaction_count": len(transactions),
-                    "currency": "AUD"
-                },
-                "records": transactions
-            }
-
-            full_rcd_stream = None
-            if pack_rcd is not None:
-                try:
-                    full_rcd_stream = pack_rcd(payload_dict)
-                except Exception:
-                    full_rcd_stream = None
-
-            if full_rcd_stream is None:
-                raw_bytes = json.dumps(payload_dict, ensure_ascii=False).encode("utf-8")
-                compressed_bytes = gzip.compress(raw_bytes)
-                checksum = hashlib.sha256(compressed_bytes).digest()
-                magic = b"BWRCD"
-                full_rcd_stream = magic + checksum + compressed_bytes
-
-            rcd_status_output.value = (
-                f"✅ .rcd Binary Archive Packed Successfully!\n\n"
-                f"• Container Magic: BWRCD\n"
-                f"• SHA-256 Digest: {hashlib.sha256(full_rcd_stream[37:]).hexdigest()[:24]}...\n"
-                f"• Total Packed Binary: {len(full_rcd_stream)} bytes\n"
-                f"• Tamper-Evident Integrity: VERIFIED"
             )
-            rcd_status_output.color = ft.Colors.GREEN_400
+            safe_user = re.sub(r"[^A-Za-z0-9_-]+", "_", auth_state["username"]).strip("_") or "student"
+            saved_path = await archive_picker.save_file(
+                dialog_title="Save weekly BudgetWise archive",
+                file_name=f"BudgetWise_Week_{safe_user}_{today_date:%Y%m%d}.rcd",
+                file_type=ft.FilePickerFileType.CUSTOM,
+                allowed_extensions=["rcd"],
+                src_bytes=archive_bytes,
+            )
+            if not saved_path:
+                rcd_status_output.value = "Archive save was canceled."
+                rcd_status_output.color = ft.Colors.GREY_400
+            else:
+                rcd_status_output.value = (
+                    f"Archive saved.\n\n• Records: {len(week_records)}\n"
+                    f"• Size: {len(archive_bytes):,} bytes\n"
+                    f"• SHA-256 checksum detects accidental corruption; it does not authenticate the sender.\n"
+                    f"• Location: {saved_path}"
+                )
+                rcd_status_output.color = ft.Colors.GREEN_400
             page.update()
-        except Exception as err:
-            rcd_status_output.value = f"Packaging failed: {err}"
+        except Exception:
+            rcd_status_output.value = "Could not save the archive. Check file-picker permissions and try again."
             rcd_status_output.color = ft.Colors.RED_400
             page.update()
 
     export_rcd_btn = ft.ElevatedButton(
-        content=ft.Text("Pack Weekly .rcd Archive"),
+        content=ft.Text("Export Current Week .rcd"),
         icon=ft.Icons.LOCK,
         on_click=pack_rcd_archive,
         bgcolor=ft.Colors.TEAL_700
@@ -698,7 +743,7 @@ def main(page: ft.Page):
     archive_view = ft.Column(
         controls=[
             ft.Text(".rcd Financial Archive Container", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
-            ft.Text("Exports tamper-evident statements sealed with SHA-256 cryptographic hashes and Gzip streams for offline verification.", size=12, color=ft.Colors.GREY_400),
+            ft.Text("Save a compressed weekly ledger with a SHA-256 checksum for accidental-corruption checks.", size=12, color=ft.Colors.GREY_400),
             export_rcd_btn,
             ft.Container(content=rcd_status_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
         ],
@@ -750,7 +795,8 @@ def main(page: ft.Page):
             ]),
             ft.Row([header_user_tag, logout_btn])
         ],
-        alignment=ft.MainAxisAlignment.SPACE_BETWEEN
+        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+        wrap=True,
     )
 
     content_area = ft.Container(

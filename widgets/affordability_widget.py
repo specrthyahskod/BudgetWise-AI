@@ -4,12 +4,15 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import Qt
 import re
+import math
+from html import escape
 import pandas as pd
 from datetime import datetime, timedelta
 
 class AffordabilityChatPanel(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, current_balance=0.0, transactions=None):
         super().__init__(parent)
+        self.current_balance = float(current_balance)
         self.setFixedWidth(360)
         self.setStyleSheet("""
             QWidget {
@@ -43,13 +46,7 @@ class AffordabilityChatPanel(QWidget):
             }
         """)
 
-        now = datetime.now()
-        self.history_df = pd.DataFrame([
-            {"date": now - timedelta(days=2), "amount": 42.0},
-            {"date": now - timedelta(days=5), "amount": 115.0},
-            {"date": now - timedelta(days=10), "amount": 310.0},
-            {"date": now - timedelta(days=16), "amount": 280.0}
-        ])
+        self.history_df = pd.DataFrame(transactions or [], columns=["date", "amount"])
         
         self.init_ui()
 
@@ -77,8 +74,8 @@ class AffordabilityChatPanel(QWidget):
         self.chat_history.setReadOnly(True)
         self.chat_history.append(
             "<span style='color: #94a3b8;'>🤖 <b>BudgetWise AI:</b> Ask me if you can afford an item "
-            "(e.g., <i>'Can I buy a Sony headset for $350?'</i> or <i>'MacBook for 2400 AUD'</i>).<br>"
-            "Items under $2,000 use your <b>current-week curve</b>; items $2,000+ test against your <b>3-week trailing baseline</b>.</span><br>"
+            "(e.g., <i>'Can I buy headphones for $350 AUD?'</i>).<br>"
+            "Estimates use your available balance and transactions you have logged. Missing history can limit the result.</span><br>"
         )
         layout.addWidget(self.chat_history)
 
@@ -100,13 +97,16 @@ class AffordabilityChatPanel(QWidget):
         if not text:
             return
 
-        self.chat_history.append(f"<div align='right'><b>You:</b> {text}</div>")
+        self.chat_history.append(f"<div align='right'><b>You:</b> {escape(text)}</div>")
         self.query_input.clear()
 
-        match = re.search(r"(\$?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?))", text)
-        cost = float(match.group(2).replace(",", "")) if match else None
+        explicit = re.findall(r"\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)|\b(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:AUD|dollars?|bucks)\b", text, re.IGNORECASE)
+        prices = [next(part for part in match if part) for match in explicit]
+        if not prices and re.fullmatch(r"\s*\d+(?:,\d{3})*(?:\.\d{1,2})?\s*", text):
+            prices = [text.strip()]
+        cost = float(prices[0].replace(",", "")) if len(prices) == 1 else None
 
-        if not cost:
+        if cost is None or not math.isfinite(cost) or not 0 < cost <= 100_000_000:
             self.chat_history.append(
                 "<span style='color: #f87171;'>🤖 Could not parse the price. Please specify a dollar figure (e.g., $450).</span><br>"
             )
@@ -117,21 +117,23 @@ class AffordabilityChatPanel(QWidget):
 
         # affordability_analyzer model check
         from models.affordability_analyser import AffordabilityAnalytics
-        engine = AffordabilityAnalytics(current_balance=2850.00, hourly_net_wage=24.00)
+        engine = AffordabilityAnalytics(current_balance=self.current_balance)
         report = engine.evaluate(item_label, cost, self.history_df)
 
         # Output metadata struc
         verdict_color = "#4ade80" if "✅" in report["verdict"] else ("#facc15" if "⚠️" in report["verdict"] else "#f87171")
+        work_hours = f"{report['work_hours']:.1f}" if report["work_hours"] is not None else "Not estimated"
         response_html = f"""
         <div style='background-color: #1e2430; border-left: 3px solid {verdict_color}; padding: 8px; margin-top: 5px;'>
-            <b style='color: {verdict_color};'>{report['verdict']}</b> 
-            <span style='color: #94a3b8; font-size: 11px;'>[{report['horizon']}]</span><br>
-            <p style='margin: 4px 0;'>{report['explanation']}</p>
+            <b style='color: {verdict_color};'>{escape(str(report['verdict']))}</b>
+            <span style='color: #94a3b8; font-size: 11px;'>[{escape(str(report['horizon']))}]</span><br>
+            <p style='margin: 4px 0;'>{escape(str(report['explanation']))}</p>
             <hr style='border: 0; border-top: 1px solid #2e3440;'>
             <small style='color: #cbd5e1;'>
-            ⏱ <b>Work Cost:</b> {report['work_hours']:.1f} hours of post-tax labor<br>
-            📊 {report['detail_metric']}<br>
-            💰 <b>Balance After:</b> ${report['projected_balance']:,.2f} AUD
+            ⏱ <b>Work Cost:</b> {work_hours} hours<br>
+            📊 {escape(str(report['detail_metric']))}<br>
+            💰 <b>Balance After:</b> ${report['projected_balance']:,.2f} AUD<br>
+            Estimates use only recorded data and are not financial advice.
             </small>
         </div><br>
         """

@@ -1,6 +1,7 @@
 import os
 import sys
 import webbrowser
+import math
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
     QTableWidget, QTableWidgetItem, QHeaderView, QPushButton,
@@ -12,6 +13,7 @@ from PyQt5.QtGui import QFont, QColor, QTextCharFormat, QPixmap, QIcon
 
 from utils.manager import ThemeManager
 from utils.user_data_manager import UserDataManager
+from utils.excel_manager import update_user_password
 from models.ai_engine import StudentAIEngine
 from utils.currency_service import load_country_currency_data
 from pages.onboarding import StudentOnboardingWizard
@@ -28,26 +30,14 @@ ai_engine = StudentAIEngine()
 COUNTRY_DATA = load_country_currency_data()
 
 VISA_WORK_LIMITS = {
-    "Australia": {"weekly": 24.0, "fortnightly": 48.0, "visa_type": "Student Visa (Subclass 500)"},
-    "United States": {"weekly": 20.0, "fortnightly": 40.0, "visa_type": "F-1 Student Visa (On-Campus/CPT)"},
-    "United Kingdom": {"weekly": 20.0, "fortnightly": 40.0, "visa_type": "Student Visa (Tier 4 Route)"},
-    "Canada": {"weekly": 24.0, "fortnightly": 48.0, "visa_type": "Study Permit Work Regulation"},
-    "Germany": {"weekly": 20.0, "fortnightly": 40.0, "visa_type": "Student Residence Permit (140-Day Rule)"}
+    "Australia": {"weekly": None, "fortnightly": 48.0, "visa_type": "Subclass 500 standard limit while study is in session"},
 }
 
 def resolve_country_limit(country_name):
     c_str = str(country_name).lower()
     if "australia" in c_str:
         return "Australia", VISA_WORK_LIMITS["Australia"]
-    elif "united states" in c_str or "usa" in c_str or "america" in c_str:
-        return "United States", VISA_WORK_LIMITS["United States"]
-    elif "kingdom" in c_str or "uk" in c_str or "britain" in c_str:
-        return "United Kingdom", VISA_WORK_LIMITS["United Kingdom"]
-    elif "canada" in c_str:
-        return "Canada", VISA_WORK_LIMITS["Canada"]
-    elif "germany" in c_str or "deutschland" in c_str:
-        return "Germany", VISA_WORK_LIMITS["Germany"]
-    return country_name, {"weekly": 20.0, "fortnightly": 40.0, "visa_type": f"{country_name} Student Visa"}
+    return country_name, {"weekly": None, "fortnightly": None, "visa_type": "Visa-specific conditions are not modeled by this app"}
 
 def calculate_ewma(samples, alpha=0.35):
     if not samples:
@@ -213,7 +203,7 @@ class EmergencyFundDialog(QDialog):
     def deposit(self):
         try:
             val = float(self.amount_input.text().strip())
-            if val <= 0:
+            if not math.isfinite(val) or not 0 < val <= 1_000_000:
                 return
             self.current_fund += val
             self.accept()
@@ -231,6 +221,8 @@ class EmergencyFundDialog(QDialog):
 
         try:
             val = float(self.amount_input.text().strip())
+            if not math.isfinite(val) or not 0 < val <= 1_000_000:
+                return
             if val > self.current_fund:
                 QMessageBox.warning(self, "Error", "Cannot withdraw more than current vault balance!")
                 return
@@ -246,7 +238,7 @@ class CurrencyConverterDialog(QDialog):
     def __init__(self, selected_country, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Personalized AUD Currency Converter")
-        self.setFixedSize(320, 260)
+        self.setFixedSize(340, 300)
         self.selected_country = selected_country
         self.init_ui()
 
@@ -273,6 +265,7 @@ class CurrencyConverterDialog(QDialog):
         self.result_label.setFont(QFont("Segoe UI", 11, QFont.Bold))
         self.result_label.setStyleSheet("color: #2563EB;")
         self.result_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.result_label.setWordWrap(True)
 
         calc_btn = QPushButton("Convert")
         calc_btn.setFixedHeight(36)
@@ -295,13 +288,23 @@ class CurrencyConverterDialog(QDialog):
             return
         try:
             aud = float(aud_text)
+            if not math.isfinite(aud) or not 0 <= aud <= 100_000_000:
+                raise ValueError
             c_name = self.country_combo.currentText()
             info = COUNTRY_DATA[c_name]
             rate = info["rate"]
             currency_code = info["currency"]
             converted = aud * rate
-            symbol = currency_code.split(" ")[1]
-            self.result_label.setText(f"Converted: {symbol}{converted:,.2f}")
+            if not math.isfinite(converted):
+                raise ValueError
+            symbol = currency_code.rsplit("(", 1)[-1].rstrip(")")
+            if info["rate_source"] == "Live exchange-rate feed":
+                note = f"Live feed rate, updated {info['rate_updated_at']}."
+            elif info["rate_source"] == "Cached exchange-rate feed":
+                note = f"Cached feed rate, last updated {info['rate_updated_at']}."
+            else:
+                note = "Using a bundled reference rate because a live rate is unavailable."
+            self.result_label.setText(f"Converted: {symbol}{converted:,.2f}\n{note}")
         except Exception:
             self.result_label.setText("Enter a valid number!")
 
@@ -330,30 +333,38 @@ class VisaWorkTrackerDialog(QDialog):
         title.setFont(QFont("Segoe UI", 12, QFont.Bold))
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        subtitle = QLabel(f"Official Limit: {self.weekly_limit:.0f} hrs/week ({self.fortnightly_limit:.0f} hrs/fortnight)\n{self.visa_type}")
+        if self.fortnightly_limit is not None:
+            subtitle_text = f"Standard reference: up to {self.fortnightly_limit:.0f} hours per fortnight while study is in session. Exceptions and breaks apply.\n{self.visa_type}"
+        else:
+            subtitle_text = f"No automated limit check is available for this destination. Verify your own visa conditions.\n{self.visa_type}"
+        subtitle = QLabel(subtitle_text)
         subtitle.setFont(QFont("Segoe UI", 8))
         subtitle.setStyleSheet("color: #94A3B8;")
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
         subtitle.setWordWrap(True)
 
         self.w1_input = QLineEdit()
-        self.w1_input.setPlaceholderText("Week 1 Hours Worked")
+        self.w1_input.setPlaceholderText("First 7-day period hours")
         self.w1_input.setText(str(round(self.hours_worked / 2.0, 1)))
         self.w1_input.setFixedHeight(34)
 
         self.w2_input = QLineEdit()
-        self.w2_input.setPlaceholderText("Week 2 Hours Worked")
+        self.w2_input.setPlaceholderText("Second 7-day period hours")
         self.w2_input.setText(str(round(self.hours_worked / 2.0, 1)))
         self.w2_input.setFixedHeight(34)
 
-        self.status_label = QLabel(f"Cap: {self.fortnightly_limit:.0f} hrs/fn | Base Rate: ${self.hourly_wage:.2f}/hr")
+        self.status_label = QLabel(f"Hourly pay reference: ${self.hourly_wage:.2f}/hr")
         self.status_label.setFont(QFont("Segoe UI", 9, QFont.Bold))
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
-        check_btn = QPushButton("Update Work Hours")
+        check_btn = QPushButton("Check Work Hours")
         check_btn.setFixedHeight(36)
         check_btn.setStyleSheet("background-color: #16A34A; color: white; font-weight: bold; border-radius: 6px; border: none;")
         check_btn.clicked.connect(self.check_compliance)
+
+        close_btn = QPushButton("Done")
+        close_btn.setFixedHeight(34)
+        close_btn.clicked.connect(self.accept)
 
         layout.addWidget(title)
         layout.addWidget(subtitle)
@@ -361,6 +372,7 @@ class VisaWorkTrackerDialog(QDialog):
         layout.addWidget(self.w2_input)
         layout.addWidget(check_btn)
         layout.addWidget(self.status_label)
+        layout.addWidget(close_btn)
 
         self.setLayout(layout)
 
@@ -368,27 +380,34 @@ class VisaWorkTrackerDialog(QDialog):
         w1_text = self.w1_input.text().strip()
         w2_text = self.w2_input.text().strip()
         
-        w1 = float(w1_text) if w1_text != "" else 0.0
-        w2 = float(w2_text) if w2_text != "" else 0.0
+        try:
+            w1 = float(w1_text) if w1_text != "" else 0.0
+            w2 = float(w2_text) if w2_text != "" else 0.0
+            if not all(math.isfinite(value) and 0 <= value <= 168 for value in (w1, w2)):
+                raise ValueError
+        except ValueError:
+            self.status_label.setText("Enter valid hours from 0 to 168 for each 7-day period.")
+            return
 
         self.hours_worked = w1 + w2
         earnings = self.hours_worked * self.hourly_wage
 
-        weekly_breach = (w1 > self.weekly_limit) or (w2 > self.weekly_limit)
-        fortnightly_breach = (self.hours_worked > self.fortnightly_limit)
+        weekly_breach = self.weekly_limit is not None and (w1 > self.weekly_limit or w2 > self.weekly_limit)
+        fortnightly_breach = self.fortnightly_limit is not None and self.hours_worked > self.fortnightly_limit
 
         if weekly_breach or fortnightly_breach:
             self.status_label.setText(
-                f"❌ Warning: Visa work cap breached!\nLogged {self.hours_worked:.1f} hrs (Max {self.fortnightly_limit:.0f} hrs/fn, {self.weekly_limit:.0f} hrs/wk)\nEst. Income: ${earnings:,.2f}"
+                f"❌ Above the configured reference limit.\nLogged {self.hours_worked:.1f} hours. Estimated gross pay: ${earnings:,.2f}"
             )
             self.status_label.setStyleSheet("color: #DC2626; font-weight: bold;")
         else:
-            rem = self.fortnightly_limit - self.hours_worked
-            self.status_label.setText(
-                f"✅ You're compliant! Total: {self.hours_worked:.1f} hrs ({rem:.1f} hrs left)\nEst. Income: ${earnings:,.2f}"
-            )
-            self.status_label.setStyleSheet("color: #16A34A; font-weight: bold;")
-            self.accept()
+            if self.fortnightly_limit is None:
+                self.status_label.setText(f"No visa determination available. Logged: {self.hours_worked:.1f} hrs. Estimated gross pay: ${earnings:,.2f}")
+                self.status_label.setStyleSheet("color: #F59E0B; font-weight: bold;")
+            else:
+                rem = self.fortnightly_limit - self.hours_worked
+                self.status_label.setText(f"Within the configured reference cap: {self.hours_worked:.1f} hrs ({rem:.1f} hrs remaining). Verify visa conditions.\nEstimated gross pay: ${earnings:,.2f}")
+                self.status_label.setStyleSheet("color: #16A34A; font-weight: bold;")
 
     def get_hours(self):
         return self.hours_worked
@@ -425,10 +444,21 @@ class SetWageDialog(QDialog):
         save_btn = QPushButton("Save Details")
         save_btn.setFixedHeight(34)
         save_btn.setStyleSheet("background-color: #2563EB; color: white; font-weight: bold; border-radius: 6px; border: none;")
-        save_btn.clicked.connect(self.accept)
+        save_btn.clicked.connect(self.validate_and_accept)
         layout.addWidget(save_btn)
 
         self.setLayout(layout)
+
+    def validate_and_accept(self):
+        try:
+            wage = float(self.wage_input.text().strip())
+            hours = float(self.hours_input.text().strip())
+            if not math.isfinite(wage) or not 1 <= wage <= 10_000 or not math.isfinite(hours) or not 1 <= hours <= 24:
+                raise ValueError
+        except ValueError:
+            QMessageBox.warning(self, "Invalid work details", "Enter a wage from $1 to $10,000 and shift length from 1 to 24 hours.")
+            return
+        self.accept()
 
     def get_details(self):
         w_text = self.wage_input.text().strip()
@@ -467,6 +497,7 @@ class AddTransactionDialog(QDialog):
         self.date_input.setFixedHeight(34)
 
         self.desc_input = QLineEdit()
+        self.desc_input.setMaxLength(200)
         self.desc_input.setPlaceholderText("Description (e.g. Coles Groceries)")
         self.desc_input.setFixedHeight(34)
         self.desc_input.textChanged.connect(self.auto_predict_category)
@@ -530,8 +561,8 @@ class AddTransactionDialog(QDialog):
 
         try:
             val = float(amount_str)
-            if val <= 0:
-                self.error_label.setText("Amount must be greater than 0.")
+            if not math.isfinite(val) or not 0 < val <= 100_000_000:
+                self.error_label.setText("Amount must be between $0.01 and $100,000,000.")
                 return
         except Exception:
             self.error_label.setText("Enter a valid numeric amount.")
@@ -565,7 +596,6 @@ class home(QWidget):
         self.emergency_vault = 300.00
         self.selected_country = "India 🇮🇳"
         self.profile_pic_path = ""
-        self.password = ""
         self.fortnight_start_date = QDate.currentDate()
         self.transactions_data = []
         self.history_data = []
@@ -578,18 +608,18 @@ class home(QWidget):
     def set_username(self, username):
         self.username = username
         all_accounts = self.data_manager.load_data()
+        legacy_credentials_removed = False
+        for account in all_accounts.values():
+            if isinstance(account, dict) and "password" in account:
+                account.pop("password", None)
+                legacy_credentials_removed = True
+        if legacy_credentials_removed:
+            self.data_manager.save_data(all_accounts)
         
-        session_done = False
-        if session_manager:
-            sess = session_manager.load_session()
-            if sess.get("logged_in") and sess.get("onboarding_completed") and sess.get("username") == self.username:
-                session_done = True
-
         if self.username in all_accounts:
             user_info = all_accounts[self.username]
             has_configured_profile = (
                 user_info.get("onboarding_completed", False) or 
-                session_done or 
                 bool(user_info.get("work_days")) or 
                 bool(user_info.get("transactions"))
             )
@@ -605,7 +635,6 @@ class home(QWidget):
             self.emergency_vault = user_info.get("emergency_vault", 300.00)
             self.selected_country = user_info.get("selected_country", "India 🇮🇳")
             self.profile_pic_path = user_info.get("profile_pic", "")
-            self.password = user_info.get("password", "")
             self.transactions_data = user_info.get("transactions", [])
             self.history_data = user_info.get("history", [])
             self.budget_alert_threshold = user_info.get("budget_alert_threshold", 80)
@@ -618,9 +647,8 @@ class home(QWidget):
                 self.fortnight_start_date = QDate.currentDate()
             self.data_manager.save_data(all_accounts)
         else:
-            if not session_done:
-                self.launch_onboarding_wizard()
-                return
+            self.launch_onboarding_wizard()
+            return
 
         self.welcome_label.setText(f"Welcome back, {self.username}! 👋")
         
@@ -630,7 +658,8 @@ class home(QWidget):
         self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
         
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Visa Tracker ({limit_info['weekly']:.0f}h/wk)")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
+        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
 
         self.update_avatar_display()
         self.populate_table()
@@ -785,16 +814,12 @@ class home(QWidget):
             all_accounts[self.username] = curr_user
             self.data_manager.save_data(all_accounts)
 
-            if session_manager:
-                session_manager.save_session(self.username, onboarding_completed=True)
-            
             self.set_username(self.username)
 
     def save_state(self):
         all_accounts = self.data_manager.load_data()
         all_accounts[self.username] = {
             "username": self.username,
-            "password": self.password,
             "hourly_wage": self.hourly_wage,
             "hours_per_shift": self.hours_per_shift,
             "emergency_vault": self.emergency_vault,
@@ -1006,7 +1031,8 @@ class home(QWidget):
         btn_currency.clicked.connect(self.open_currency_converter)
 
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        btn_visa = QPushButton(f"⏱️ {resolved_name} Visa Tracker ({limit_info['weekly']:.0f}h/wk)")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
+        btn_visa = QPushButton(f"⏱️ {resolved_name} Work Hours ({limit_label})")
         self.btn_visa_ref = btn_visa
         btn_visa.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600;")
         btn_visa.clicked.connect(self.open_visa_tracker)
@@ -1126,10 +1152,14 @@ class home(QWidget):
         new_pass, ok = QInputDialog.getText(
             self, "Change Password", "Enter your new password:", QLineEdit.Password
         )
-        if ok and new_pass.strip():
-            self.password = new_pass.strip()
-            self.save_state()
-            QMessageBox.information(self, "Success", "Password updated successfully!")
+        new_pass = new_pass.strip()
+        if ok and len(new_pass) >= 10 and len(new_pass) <= 256:
+            if update_user_password(self.username, new_pass):
+                QMessageBox.information(self, "Success", "Password updated successfully.")
+            else:
+                QMessageBox.warning(self, "Unable to update", "The account record could not be found.")
+        elif ok:
+            QMessageBox.warning(self, "Invalid password", "Use a password between 10 and 256 characters.")
 
     def logout(self):
         box = QMessageBox.question(
@@ -1198,6 +1228,8 @@ class home(QWidget):
         self.lbl_savings_sub.setText(f"{savings_pct:.1f}% Remaining")
 
     def run_ai_safespend_check(self, proposed_amount):
+        if not math.isfinite(float(proposed_amount)) or proposed_amount <= 0:
+            return False, "Enter a valid positive transaction amount."
         total_expenses = sum(item[4] for item in self.transactions_data if item[2] != "Income")
         total_income = sum(item[4] for item in self.transactions_data if item[2] == "Income")
         effective_budget = self.total_budget + total_income
@@ -1255,9 +1287,9 @@ class home(QWidget):
         time_remaining = t_target - t_current
         e_projected = new_total_expenses + (v_ewma * time_remaining)
 
-        if e_projected > self.total_budget:
-            deficit = e_projected - self.total_budget
-            safe_daily_limit = max((self.total_budget - new_total_expenses) / max(time_remaining, 1), 0.0)
+        if e_projected > effective_budget:
+            deficit = e_projected - effective_budget
+            safe_daily_limit = max((effective_budget - new_total_expenses) / max(time_remaining, 1), 0.0)
             
             warning_msg = (
                 f"⚠️ Overspending Alert!\n\n"
@@ -1354,15 +1386,15 @@ class home(QWidget):
             country_name=self.selected_country,
             parent=self
         )
-        if dlg.exec_() == QDialog.Accepted:
-            self.save_state()
+        dlg.exec_()
 
     def on_country_changed(self, text):
         self.selected_country = text
         self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
         
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Visa Tracker ({limit_info['weekly']:.0f}h/wk)")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
+        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
         self.save_state()
 
     def trigger_fortnight_reset(self, is_auto=False):

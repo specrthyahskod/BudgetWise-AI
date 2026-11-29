@@ -1,14 +1,15 @@
 import os
 import sys
 import re
+import threading
+from html import escape
 from datetime import datetime
-from typing import Any, Optional
 
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
     QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame
 )
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont, QPixmap, QBrush, QPalette, QColor, QIcon
 
 from pages.login import Login
@@ -17,14 +18,6 @@ from pages.remember_pass import remember_pass
 from pages.signup import Signup
 from pages.reports import FinancialReportPage
 from pages.calculator import CalculatorPage
-
-# Import FinREST SDK if available in local environment, else set to None
-try:
-    from finrest import FinREST, UserFinancialContext, FinolaResponse
-except ImportError:
-    FinREST = None
-    UserFinancialContext = None
-    FinolaResponse = None
 
 try:
     import session_manager
@@ -36,34 +29,6 @@ def get_resource_path(relative_path: str) -> str:
     """Resolves asset paths for local development and PyInstaller onefile bundles."""
     base_path = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base_path, relative_path)
-
-
-class FinolaInferenceWorker(QThread):
-    """Background worker thread executing FinREST requests to keep PyQt5 responsive."""
-    response_ready = pyqtSignal(object)
-    inference_failed = pyqtSignal(str)
-
-    def __init__(self, endpoint_url: str, message: str, context: Any, user_id: str):
-        super().__init__()
-        self.endpoint_url = endpoint_url
-        self.message = message
-        self.context = context
-        self.user_id = user_id
-
-    def run(self):
-        try:
-            if not FinREST:
-                raise ImportError("The 'finrest' SDK is not installed. Run 'pip install finrest==0.1.1'.")
-            
-            client = FinREST(base_url=self.endpoint_url)
-            res = client.chat(
-                message=self.message,
-                user_id=self.user_id,
-                context=self.context
-            )
-            self.response_ready.emit(res)
-        except Exception as e:
-            self.inference_failed.emit(str(e))
 
 
 class AffordabilityChatPanel(QWidget):
@@ -165,7 +130,7 @@ class AffordabilityChatPanel(QWidget):
         title.setFont(QFont("Segoe UI", 12, QFont.Bold))
         title.setStyleSheet("color: #F8FAFC; margin: 0;")
         
-        subtitle = QLabel("Deterministic Policy & Visa Compliance Core")
+        subtitle = QLabel("Local spending estimates from your recorded budget")
         subtitle.setFont(QFont("Segoe UI", 8))
         subtitle.setStyleSheet("color: #38BDF8; margin: 0;")
         title_box.addWidget(title)
@@ -187,7 +152,7 @@ class AffordabilityChatPanel(QWidget):
         chips = [
             ("iPad $400", "Can I buy an iPad for $400 AUD?"),
             ("Groceries $120", "Can I spend $120 on groceries?"),
-            ("OCR Bug", "Receipt OCR failed to parse my supermarket bill."),
+            ("Headphones $180", "Can I buy headphones for $180 AUD?"),
         ]
         for label, text in chips:
             chip_btn = QPushButton(label)
@@ -222,12 +187,11 @@ class AffordabilityChatPanel(QWidget):
     def display_welcome_banner(self):
         self.chat_history.setHtml("""
         <div style='background-color: #131B2E; border: 1px solid #1E293B; border-radius: 8px; padding: 12px; margin-bottom: 8px;'>
-            <div style='color: #38BDF8; font-weight: bold; font-size: 12px; margin-bottom: 4px;'>🛡️ Finola Core Active</div>
+            <div style='color: #38BDF8; font-weight: bold; font-size: 12px; margin-bottom: 4px;'>🧮 Local Spending Estimate</div>
             <div style='color: #94A3B8; font-size: 11px; line-height: 1.45;'>
-                I verify financial transactions against deterministic bounds &amp; student visa limits:
-                <br>&bull; <b>Subclass 500 Compliance:</b> Flags purchases that demand excess work shifts (&gt; 48h/fortnight).
-                <br>&bull; <b>Liquidity Engine:</b> Validates against your emergency reserve &amp; daily SafeSpend.
-                <br>&bull; <b>Auto Triage:</b> Unhandled OCR or database crashes are automatically dispatched to engineering.
+                I compare a purchase with your recorded balance and transactions on this device.
+                <br>&bull; Results are estimates based only on entries you have logged.
+                <br>&bull; Visa rules, OCR and automatic support reporting are not available here.
             </div>
         </div>
         """)
@@ -240,149 +204,85 @@ class AffordabilityChatPanel(QWidget):
         query = self.input_field.text().strip()
         if not query:
             return
+        if len(query) > 500:
+            self.chat_history.append("<div style='color:#FCA5A5'>Please keep the question under 500 characters.</div>")
+            return
 
         # Render user message bubble
         user_bubble = f"""
         <div style='display: flex; justify-content: flex-end; margin: 8px 0;'>
             <div style='background-color: #0284C7; color: #FFFFFF; padding: 8px 14px; border-radius: 14px 14px 2px 14px; font-size: 12px; max-width: 85%;'>
-                <b>You:</b> {query}
+                <b>You:</b> {escape(query)}
             </div>
         </div>
         """
         self.chat_history.append(user_bubble)
         self.input_field.clear()
+        explicit_amounts = re.findall(r"\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)|\b(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:AUD|dollars?|bucks)\b", query, re.IGNORECASE)
+        amounts = [next(part for part in match if part) for match in explicit_amounts]
+        if not amounts:
+            plain = re.fullmatch(r"\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*", query)
+            amounts = [plain.group(1)] if plain else []
+        if len(amounts) != 1:
+            message = "Receipt OCR is not available in this build." if "ocr" in query.lower() else "Add one unambiguous price (for example $450 AUD) so I can estimate it."
+            self.chat_history.append(f"<div style='color:#FCA5A5'>{escape(message)}</div>")
+            return
 
-        # Build dynamic context from dashboard state
-        current_balance = 1200.0
-        bal_attr = getattr(self.app.home_page, "total_budget", None)
-        if bal_attr is not None:
-            try:
-                current_balance = float(bal_attr)
-            except Exception:
-                pass
+        cost = float(amounts[0].replace(",", ""))
+        if not 0 < cost <= 100_000_000:
+            self.chat_history.append("<div style='color:#FCA5A5'>Enter a purchase amount from $0.01 to $100,000,000.</div>")
+            return
 
-        now = datetime.now()
-        days_left_in_cycle = max(1, 7 - now.weekday())
+        home = self.app.home_page
+        entries = list(getattr(home, "history_data", [])) + list(getattr(home, "transactions_data", []))
+        current_entries = list(getattr(home, "transactions_data", []))
+        income = sum(float(item[4]) for item in current_entries if len(item) > 4 and item[2] == "Income")
+        expenses = sum(float(item[4]) for item in current_entries if len(item) > 4 and item[2] != "Income")
+        current_balance = float(getattr(home, "total_budget", 0.0)) + income - expenses
 
-        context = UserFinancialContext(
-            current_balance=current_balance,
-            emergency_vault=500.0,
-            hourly_wage=25.0,
-            hours_worked_this_fortnight=34.0,
-            days_left_in_cycle=days_left_in_cycle
-        ) if UserFinancialContext else None
+        import pandas as pd
+        from models.affordability_analyser import AffordabilityAnalytics
 
-        # Lock UI during inference
-        self.send_btn.setEnabled(False)
-        self.send_btn.setText("Thinking...")
-        self.input_field.setEnabled(False)
-
-        # Launch background worker
-        user_id = getattr(self.app.home_page, "username", "Student_User")
-        self.worker = FinolaInferenceWorker(
-            endpoint_url="http://127.0.0.1:8000",
-            message=query,
-            context=context,
-            user_id=user_id
-        )
-        self.worker.response_ready.connect(self.handle_finola_response)
-        self.worker.inference_failed.connect(self.handle_inference_error)
-        self.worker.start()
-
-    def handle_finola_response(self, response):
-        self.send_btn.setEnabled(True)
-        self.send_btn.setText("Ask")
-        self.input_field.setEnabled(True)
-        self.input_field.setFocus()
-
-        calc = response.diagnostics.get("calculus") if response.diagnostics else None
-        
-        # Color coding & badge mapping
-        badge_color = "#38BDF8"
-        badge_text = "ADVISORY"
-        
-        if calc:
-            verdict = calc.get("verdict", "APPROVED")
-            if verdict == "APPROVED":
-                badge_color = "#10B981"
-                badge_text = "APPROVED ✅"
-            elif verdict == "VISA_HOURS_RISK":
-                badge_color = "#EF4444"
-                badge_text = "VISA WORK CAP RISK ⚠️"
-            elif verdict == "CRITICAL_BUFFER_WARNING":
-                badge_color = "#F59E0B"
-                badge_text = "BUFFER BREACH 🟡"
-            elif verdict == "DENIED":
-                badge_color = "#EF4444"
-                badge_text = "OVERDRAFT REJECTED ⛔"
-
-        # Math telemetry table
-        telemetry_html = ""
-        if calc:
-            telemetry_html = f"""
-            <div style='background-color: #0A0F1D; border-radius: 6px; padding: 8px; margin-top: 8px;'>
-                <table width='100%' style='font-size: 11px; color: #94A3B8;'>
-                    <tr>
-                        <td width='50%' style='padding: 2px 0;'>⏱ <b>Shift Requirement:</b></td>
-                        <td width='50%' style='color: #F8FAFC; text-align: right;'><b>{calc.get('hours_needed', 0.0):.1f} hrs</b> work</td>
-                    </tr>
-                    <tr>
-                        <td style='padding: 2px 0;'>🛡 <b>Visa Fortnight Left:</b></td>
-                        <td style='color: #F8FAFC; text-align: right;'>{calc.get('remaining_visa_hours', 0.0):.1f} / 48 hrs</td>
-                    </tr>
-                    <tr>
-                        <td style='padding: 2px 0;'>💰 <b>Projected Balance:</b></td>
-                        <td style='color: #38BDF8; text-align: right;'>${calc.get('post_balance', 0.0):,.2f} AUD</td>
-                    </tr>
-                    <tr>
-                        <td style='padding: 2px 0;'>📅 <b>Daily SafeSpend:</b></td>
-                        <td style='color: #F8FAFC; text-align: right;'>${calc.get('daily_safespend', 0.0):,.2f}/day</td>
-                    </tr>
-                </table>
-            </div>
-            """
-
-        # System issue badge if Finola caught a bug report
-        triage_html = ""
-        if response.issue_detected:
-            triage_html = """
-            <div style='background-color: #2D1515; border: 1px solid #7F1D1D; border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 11px; color: #FCA5A5;'>
-                🚨 <b>Incident Logged:</b> Diagnostic report dispatched to the administrator inbox.
-            </div>
-            """
-
-        ai_card = f"""
-        <div style='background-color: #131D31; border: 1px solid #1E293B; border-left: 4px solid {badge_color}; border-radius: 8px; padding: 12px; margin: 8px 0;'>
-            <div style='display: flex; justify-content: space-between; align-items: center;'>
-                <span style='font-size: 12px; font-weight: bold; color: {badge_color};'>{badge_text}</span>
-                <span style='font-size: 10px; color: #64748B;'>Finola SLM</span>
-            </div>
-            <div style='font-size: 12px; color: #E2E8F0; margin: 8px 0; line-height: 1.45;'>{response.reply}</div>
-            {telemetry_html}
-            {triage_html}
-        </div>
-        """
-        self.chat_history.append(ai_card)
-
-    def handle_inference_error(self, err_msg):
-        self.send_btn.setEnabled(True)
-        self.send_btn.setText("Ask")
-        self.input_field.setEnabled(True)
-        
-        fallback_bubble = f"""
-        <div style='background-color: #26171E; border-left: 3px solid #EF4444; padding: 8px 10px; border-radius: 4px; margin: 6px 0; font-size: 11px; color: #FCA5A5;'>
-            ⚠️ <b>FinREST Offline:</b> Could not reach backend at <code>http://127.0.0.1:8000</code>.<br>
-            <i>{err_msg}</i>
-        </div>
-        """
-        self.chat_history.append(fallback_bubble)
-
+        history = pd.DataFrame([
+            {"date": datetime.strptime(str(item[0]), "%Y-%m-%d"), "amount": float(item[4])}
+            for item in current_entries if len(item) > 4 and item[2] != "Income"
+        ], columns=["date", "amount"])
+        item_name = re.sub(r"\$?\s*\d+(?:,\d{3})*(?:\.\d{1,2})?", "", query).strip(" ?.,")[:120] or "Purchase"
+        report = AffordabilityAnalytics(current_balance=current_balance).evaluate(item_name, cost, history)
+        color = "#10B981" if "AFFORDABLE" in report["verdict"] or "CAPITAL APPROVED" in report["verdict"] else ("#EF4444" if "INSUFFICIENT" in report["verdict"] else "#F59E0B")
+        work_line = f"• Work hours: {report['work_hours']:.1f} at a verified take-home rate\n" if report["work_hours"] is not None else "• Work hours not estimated; no take-home wage was provided.\n"
+        assistant_card = f"""
+        <div style='background-color:#131D31;border-left:4px solid {color};padding:12px;margin:8px 0;border-radius:8px'>
+          <b style='color:{color}'>{escape(str(report['verdict']))}</b>
+          <div style='color:#E2E8F0;margin-top:8px'>{escape(str(report['explanation']))}</div>
+          <div style='color:#94A3B8;margin-top:8px'>{escape(str(report['horizon']))}<br>{escape(str(report['detail_metric']))}<br>{work_line}Estimates use recorded entries only and are not financial advice.</div>
+        </div>"""
+        self.chat_history.append(assistant_card)
 
 class BudgetWiseApp(QWidget):
     def __init__(self):
         super().__init__()
         self.afford_btn = None
+        self.reset_service_thread = None
+        self.start_local_reset_service()
         self.init_ui()
+
+    def start_local_reset_service(self):
+        if os.environ.get("BUDGETWISE_DISABLE_LOCAL_RESET_SERVER") == "1":
+            return
+
+        def serve():
+            try:
+                from backend.socket_idi_server import start_socket_idi_server
+                start_socket_idi_server()
+            except OSError:
+                # Another BudgetWise instance may already own the loopback port.
+                return
+
+        self.reset_service_thread = threading.Thread(
+            target=serve, name="BudgetWisePasswordReset", daemon=True
+        )
+        self.reset_service_thread.start()
 
     def init_ui(self):
         self.setWindowTitle("BudgetWise AI")
@@ -475,19 +375,11 @@ class BudgetWiseApp(QWidget):
         self.setLayout(self.main_layout)
         self.setup_affordability_sidebar_button()
 
-        # Session-aware boot router
-        has_active_session = False
+        # Local session markers are never treated as authentication. Require a
+        # password check for every launch instead of trusting an editable JSON file.
         if session_manager:
-            sess = session_manager.load_session()
-            username = sess.get("username", "")
-            if sess.get("logged_in") and username:
-                has_active_session = True
-                self.home_page.set_username(username)
-                self.setup_affordability_sidebar_button()
-                self.switch_page(1)
-
-        if not has_active_session:
-            self.switch_page(0)
+            session_manager.clear_session()
+        self.switch_page(0)
 
     def setup_affordability_sidebar_button(self):
         if not isinstance(self.home_page, QWidget):
@@ -566,9 +458,6 @@ class BudgetWiseApp(QWidget):
             self.affordability_sidebar.hide()
 
     def on_login_success(self, username):
-        if session_manager:
-            session_manager.save_session(username=username, onboarding_completed=True)
-
         self.home_page.set_username(username)
         self.setup_affordability_sidebar_button()
         self.switch_page(1)

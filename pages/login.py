@@ -24,12 +24,14 @@ class Login(QWidget):
         heading.setStyleSheet("color: #111827;")
 
         self.username_input = QLineEdit()
+        self.username_input.setMaxLength(254)
         self.username_input.setPlaceholderText("Username or Email")
         self.username_input.setFixedWidth(280)
         self.username_input.setFixedHeight(38)
         self.username_input.setStyleSheet("background-color: white; border-radius: 5px; padding: 5px;")
 
         self.password_input = QLineEdit()
+        self.password_input.setMaxLength(256)
         self.password_input.setPlaceholderText("Password")
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.password_input.setFixedWidth(280)

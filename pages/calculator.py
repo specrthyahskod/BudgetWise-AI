@@ -3,6 +3,41 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
+import ast
+import operator
+
+
+def _evaluate_arithmetic(expression):
+    """Evaluate only bounded numeric arithmetic; never execute Python code."""
+    operators = {
+        ast.Add: operator.add, ast.Sub: operator.sub,
+        ast.Mult: operator.mul, ast.Div: operator.truediv,
+    }
+
+    def visit(node, depth=0):
+        if depth > 30:
+            raise ValueError("Expression is too complex")
+        if isinstance(node, ast.Expression):
+            return visit(node.body, depth + 1)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            value = node.value
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+            value = visit(node.operand, depth + 1)
+            value = value if isinstance(node.op, ast.UAdd) else -value
+        elif isinstance(node, ast.BinOp) and type(node.op) in operators:
+            left, right = visit(node.left, depth + 1), visit(node.right, depth + 1)
+            if isinstance(node.op, ast.Div) and right == 0:
+                raise ZeroDivisionError("Cannot divide by zero")
+            value = operators[type(node.op)](left, right)
+        else:
+            raise ValueError("Unsupported expression")
+        if abs(value) > 1e15:
+            raise ValueError("Result is too large")
+        return value
+
+    if len(expression) > 100:
+        raise ValueError("Expression is too long")
+    return visit(ast.parse(expression, mode="eval"))
 
 
 class CalculatorPage(QWidget):
@@ -144,12 +179,15 @@ class CalculatorPage(QWidget):
         elif char == "=":
             if self.expression != "":
                 try:
-                    result = eval(self.expression)
+                    result = _evaluate_arithmetic(self.expression)
                     self.display.setText(str(result))
                     self.expression = str(result)
-                except:
+                except Exception:
                     self.display.setText("Error")
                     self.expression = ""
         else:
+            if len(self.expression) >= 100:
+                self.display.setText("Expression limit reached")
+                return
             self.expression = self.expression + char
             self.display.setText(self.expression)

@@ -4,6 +4,7 @@ __pycache__/
 *.db
 .env
 .vscode/
+.vs/
 .DS_Store
 Thumbs.ds
 *.json

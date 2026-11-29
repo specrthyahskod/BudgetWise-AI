@@ -1,20 +1,29 @@
+import math
 import numpy as np
 
 class FinancialMathModel:
     def __init__(self, total_fortnight_days=14):
+        if isinstance(total_fortnight_days, bool) or not isinstance(total_fortnight_days, int) or total_fortnight_days < 1:
+            raise ValueError("total_fortnight_days must be a positive integer.")
         self.total_days = total_fortnight_days
 
     def calculate_spend_velocity(self, daily_expenses_dict, current_day):
-
-        if not daily_expenses_dict or current_day <= 1:
+        if current_day < 1 or current_day > self.total_days:
+            raise ValueError(f"current_day must be between 1 and {self.total_days}.")
+        if not daily_expenses_dict:
             return 0.0, 0.0
 
-        days = np.array(list(daily_expenses_dict.keys()), dtype=float)
-        expenses = np.array(list(daily_expenses_dict.values()), dtype=float)
-        cumulative_expenses = np.cumsum(expenses)
+        daily_expenses = np.zeros(current_day, dtype=float)
+        for day, amount in daily_expenses_dict.items():
+            day, amount = int(day), float(amount)
+            if day < 1 or day > self.total_days or amount < 0 or not math.isfinite(amount):
+                raise ValueError("Daily expense days and amounts must be valid non-negative values.")
+            if day <= current_day:
+                daily_expenses[day - 1] += amount
 
-        N = len(days)
-        X = np.vstack([days, np.ones(N)]).T
+        days = np.arange(1, current_day + 1, dtype=float)
+        cumulative_expenses = np.cumsum(daily_expenses)
+        X = np.column_stack((days, np.ones(current_day)))
 
         try:
             m, c = np.linalg.lstsq(X, cumulative_expenses, rcond=None)[0]
@@ -23,7 +32,9 @@ class FinancialMathModel:
             return 0.0, 0.0
 
     def forecast_end_of_fortnight(self, current_day, current_expenses, accrued_budget, daily_expenses_dict):
-        days_remaining = max(self.total_days - current_day, 1)
+        if not all(math.isfinite(float(value)) and float(value) >= 0 for value in (current_expenses, accrued_budget)):
+            raise ValueError("Expenses and budget must be finite non-negative values.")
+        days_remaining = max(self.total_days - current_day, 0)
 
         burn_rate, _ = self.calculate_spend_velocity(daily_expenses_dict, current_day)
 
@@ -34,7 +45,7 @@ class FinancialMathModel:
         projected_deficit = projected_total_expense - accrued_budget
 
         remaining_balance = accrued_budget - current_expenses
-        safe_daily_limit = max(remaining_balance / days_remaining, 0.0)
+        safe_daily_limit = max(remaining_balance / days_remaining, 0.0) if days_remaining else 0.0
 
         return {
             "burn_rate_per_day": round(burn_rate, 2),

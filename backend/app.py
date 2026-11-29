@@ -1,13 +1,11 @@
 import os
-import json
-import base64
 import urllib.request
-from typing import List, Dict, Optional
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from typing import Dict
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
-import numpy as np
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from models.fin_math_model import FinancialMathModel
 
 try:
     from models.ai_engine import StudentAIEngine
@@ -20,84 +18,56 @@ except ImportError:
 app = FastAPI(
     title="BudgetWise-AI Cloud Engine",
     version="2.0.0",
-    description="Custom Machine Learning, Ordinary Least Squares Velocity, and Statutory Compliance"
+    description="Budgeting estimates and transaction analysis; outputs are educational estimates, not legal or tax determinations."
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "BUDGETWISE_ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:5173"
+    ).split(",") if origin.strip()],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 # 1. Product categorizer and Risk analyzer
 nlp_engine = StudentAIEngine() if StudentAIEngine else None
 
-# 2. Financial Math Model SP
-class FinancialMathModel:
-    def __init__(self, total_fortnight_days=14):
-        self.total_days = total_fortnight_days
-
-    def calculate_spend_velocity(self, daily_expenses_dict, current_day):
-        if not daily_expenses_dict or current_day <= 1:
-            return 0.0, 0.0
-
-        days = np.array(list(daily_expenses_dict.keys()), dtype=float)
-        expenses = np.array(list(daily_expenses_dict.values()), dtype=float)
-        cumulative_expenses = np.cumsum(expenses)
-
-        N = len(days)
-        X = np.vstack([days, np.ones(N)]).T
-
-        try:
-            m, c = np.linalg.lstsq(X, cumulative_expenses, rcond=None)[0]
-            return float(m), float(c)
-        except np.linalg.LinAlgError:
-            return 0.0, 0.0
-
-    def forecast_end_of_fortnight(self, current_day, current_expenses, accrued_budget, daily_expenses_dict):
-        days_remaining = max(self.total_days - current_day, 1)
-        burn_rate, _ = self.calculate_spend_velocity(daily_expenses_dict, current_day)
-
-        if burn_rate <= 0:
-            burn_rate = current_expenses / max(current_day, 1)
-
-        projected_total_expense = current_expenses + (burn_rate * days_remaining)
-        projected_deficit = projected_total_expense - accrued_budget
-        remaining_balance = accrued_budget - current_expenses
-        safe_daily_limit = max(remaining_balance / days_remaining, 0.0)
-
-        return {
-            "burn_rate_per_day": round(burn_rate, 2),
-            "projected_total_expense": round(projected_total_expense, 2),
-            "projected_deficit": round(max(projected_deficit, 0.0), 2),
-            "safe_daily_limit": round(safe_daily_limit, 2),
-            "is_solvent": projected_total_expense <= accrued_budget
-        }
-
+# 2. Financial Math Model shared with the desktop app.
 ols_math_engine = FinancialMathModel(total_fortnight_days=14)
 
 class CategorizationRequest(BaseModel):
-    description: str
+    model_config = ConfigDict(str_max_length=500, allow_inf_nan=False)
+    description: str = Field(min_length=1)
 
 class RiskCheckRequest(BaseModel):
-    proposed_amount: float
-    total_budget: float
-    current_expenses: float
-    days_remaining: int
+    model_config = ConfigDict(allow_inf_nan=False)
+    proposed_amount: float = Field(ge=0, le=1_000_000)
+    total_budget: float = Field(ge=0, le=100_000_000)
+    current_expenses: float = Field(ge=0, le=100_000_000)
+    days_remaining: int = Field(ge=1, le=366)
 
 class OLSVelocityRequest(BaseModel):
-    daily_expenses: Dict[int, float]
-    current_day: int
-    current_expenses: float
-    accrued_budget: float
-    proposed_amount: float = 0.0
+    model_config = ConfigDict(allow_inf_nan=False)
+    daily_expenses: Dict[int, float] = Field(max_length=366)
+    current_day: int = Field(ge=1, le=14)
+    current_expenses: float = Field(ge=0, le=100_000_000)
+    accrued_budget: float = Field(ge=0, le=100_000_000)
+    proposed_amount: float = Field(default=0.0, ge=0, le=1_000_000)
+
+    @field_validator("daily_expenses")
+    @classmethod
+    def validate_daily_expenses(cls, values):
+        if any(day < 1 or day > 14 or amount < 0 or amount > 1_000_000 for day, amount in values.items()):
+            raise ValueError("Daily expense days must be 1–14 and amounts must be between 0 and 1,000,000.")
+        return values
 
 class TaxRequest(BaseModel):
-    hourly_wage: float
-    hours_worked: float
-    country_name: str
+    model_config = ConfigDict(allow_inf_nan=False)
+    hourly_wage: float = Field(ge=0, le=100_000)
+    hours_worked: float = Field(ge=0, le=168)
+    country_name: str = Field(min_length=2, max_length=100)
     claim_allowance: bool = True
 
 # ----------------- API ENDPOINTS -----------------
@@ -108,7 +78,7 @@ def health_check():
         "models_loaded": {
             "nlp_classifier": nlp_engine is not None,
             "least_squares_velocity": True,
-            "statutory_tax_engine": True
+            "tax_estimator": True
         }
     }
 
@@ -160,24 +130,28 @@ def compute_tax(payload: TaxRequest):
     c_name = payload.country_name.lower()
 
     if "australia" in c_name:
-        if payload.claim_allowance:
-            tax = 0.0 if annual_gross <= 18200 else (annual_gross - 18200) * 0.16 if annual_gross <= 45000 else 4288 + (annual_gross - 45000) * 0.30
+        if not payload.claim_allowance:
+            raise HTTPException(
+                status_code=422,
+                detail="This estimator only supports Australian residents claiming the full tax-free threshold.",
+            )
+        if annual_gross <= 18_200:
+            tax = 0.0
+        elif annual_gross <= 45_000:
+            tax = (annual_gross - 18_200) * 0.15
+        elif annual_gross <= 135_000:
+            tax = 4_020 + (annual_gross - 45_000) * 0.30
+        elif annual_gross <= 190_000:
+            tax = 31_020 + (annual_gross - 135_000) * 0.37
         else:
-            tax = annual_gross * 0.30
-        pension = annual_gross * 0.115
-        retention = 0.65
+            tax = 51_370 + (annual_gross - 190_000) * 0.45
+        pension = annual_gross * 0.12
         visa_cap = 48.0
-    elif "united states" in c_name or "usa" in c_name:
-        taxable = max(annual_gross - (2000.0 if payload.claim_allowance else 0.0), 0.0)
-        tax = taxable * 0.10 if taxable <= 11600 else (1160 + (taxable - 11600) * 0.12)
-        pension = 0.0
-        retention = 1.0
-        visa_cap = 40.0
     else:
-        tax = annual_gross * 0.15
-        pension = annual_gross * 0.05
-        retention = 0.85
-        visa_cap = 40.0
+        raise HTTPException(
+            status_code=422,
+            detail="A reliable tax estimate is currently available only for the Australian resident case.",
+        )
 
     tax_fn = tax / 26.0
     pension_fn = pension / 26.0
@@ -187,10 +161,13 @@ def compute_tax(payload: TaxRequest):
         "gross_fortnight": round(gross_fn, 2),
         "tax_withheld": round(tax_fn, 2),
         "net_takehome": round(max(gross_fn - tax_fn, 0.0), 2),
-        "statutory_pension": round(pension_fn, 2),
-        "departure_refund_claimable": round(pension_fn * retention, 2),
+        "indicative_contribution": round(pension_fn, 2),
+        "departure_refund_claimable": None,
         "visa_work_cap_hours": visa_cap,
-        "is_visa_compliant": payload.hours_worked <= visa_cap
+        "hours_within_reference_cap": payload.hours_worked <= visa_cap,
+        "estimate_only": True,
+        "tax_year": "2026-27" if "australia" in c_name else "illustrative",
+        "disclaimer": "Simplified resident tax estimate. Excludes Medicare levy, offsets, state or local taxes and individual circumstances. The 48-hour value is a standard reference only; scheduled breaks and visa exceptions apply.",
     }
 
 # ----------------- WEB API ENDPOINT DISPLAY -----------------
@@ -380,6 +357,12 @@ def serve_dashboard():
         </div>
 
         <script>
+            function escapeHtml(value) {
+                const node = document.createElement('span');
+                node.textContent = String(value ?? '');
+                return node.innerHTML;
+            }
+
             async function runClassifier() {
                 const desc = document.getElementById('nlp_desc').value;
                 const box = document.getElementById('nlp_res_box');
@@ -391,11 +374,12 @@ def serve_dashboard():
                         headers: {'Content-Type': 'application/json'},
                         body: JSON.stringify({ description: desc })
                     });
+                    if (!res.ok) throw new Error('Request rejected');
                     const data = await res.json();
                     box.innerHTML = `
                         <div class="flex items-center justify-between w-full px-2">
                             <span class="text-xs text-slate-400">Identified Category:</span>
-                            <span class="px-3 py-1 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 text-xs font-bold">${data.predicted_category}</span>
+                            <span class="px-3 py-1 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/30 text-xs font-bold">${escapeHtml(data.predicted_category)}</span>
                         </div>
                     `;
                 } catch (e) {
@@ -418,6 +402,7 @@ def serve_dashboard():
                             days_remaining: Number(document.getElementById('risk_days').value)
                         })
                     });
+                    if (!res.ok) throw new Error('Request rejected');
                     const data = await res.json();
                     const isHigh = data.risk_score > 60;
                     const badgeClass = isHigh ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30';
@@ -425,7 +410,7 @@ def serve_dashboard():
                     box.innerHTML = `
                         <div class="w-full text-left space-y-1.5 px-1">
                             <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold ${isHigh ? 'text-rose-400' : 'text-emerald-400'}">${data.assessment}</span>
+                                <span class="text-xs font-bold ${isHigh ? 'text-rose-400' : 'text-emerald-400'}">${escapeHtml(data.assessment)}</span>
                                 <span class="px-2 py-0.5 rounded text-[11px] font-bold border ${badgeClass}">${Math.round(data.risk_score)}% Risk</span>
                             </div>
                         </div>
@@ -451,6 +436,7 @@ def serve_dashboard():
                             daily_expenses: {1: 50.0, 2: 70.0, 3: 45.0, 4: 80.0, 5: 60.0, 6: 90.0, 7: 55.0}
                         })
                     });
+                    if (!res.ok) throw new Error('Request rejected');
                     const data = await res.json();
                     const f = data.forecast;
 

@@ -21,7 +21,7 @@
 
 ## 📌 Overview
 
-**BudgetWise AI** is a multi-platform financial intelligence and predictive budget-planning system built in Python, tailored specifically for international students studying abroad to manage cross-border currency exposure, statutory wage compliance, tax withholdings, and solvency runways[cite: 3].
+**BudgetWise AI** is a student budgeting prototype for recording expenses, exploring spending patterns, and exporting local financial records. It includes desktop account sign-in and a mobile demo mode; the mobile build does not provide account authentication or cloud sync. Financial, tax, currency, and visa outputs are estimates and must be checked against current official sources.
 
 Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned by a fault-tolerant microservice inference API deployed on Render 1D.
 
@@ -40,13 +40,12 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 
 ## ✨ Core Features
 
-* **Cross-Jurisdictional Statutory Engine:** Ingests dynamic regulatory criteria (`COUNTRY_NAME`, `COUNTRY_WAGE`, `COUNTRY_WORK_RATE`) via the REST Countries v3.1 API and live foreign exchange (FX) feeds to compute legal minimum wage floors and visa work-hour limitations automatically[cite: 3].
-* **Algorithmic Tax & Fortnight Expenditure Analytics:** Models non-linear tax withholdings through a continuous logistic curve parameterized by relative logarithmic wage-differentials ($D$)[cite: 3].
+* **Currency and work-hour references:** Shows cached or live foreign-exchange rates and a limited Australian student-visa hours reference. These tools do not determine legal compliance.
+* **Planning tax estimates:** Provides simplified calculations for selected countries. Residency, local taxes, levies, deductions, and individual visa or treaty conditions can change actual outcomes.
 * **Automated Transaction Categorization Pipeline:** Multi-class classification engine leveraging Scikit-Learn pipelines and Naive Bayes inference to map unstructured transaction payloads into standardized budgetary sectors[cite: 3].
-* **Bifurcated Product Affordability Engine:** Evaluates prospective acquisitions against a 180-day empirical expenditure curve[cite: 6]. Micro-purchases (< $2,000 AUD) are assessed against weekly liquidity burn and dynamic SafeSpend degradation; macro acquisitions ($\ge$ $2,000 AUD) verify structural preservation of a 6-week baseline capital runway[cite: 6].
-* **Tamper-Evident `.rcd` Archive Container:** Proprietary weekly binary ledger format featuring a 5-byte magic signature (`BWRCD`), an authoritative 32-byte SHA-256 cryptographic digest, and Gzip-compressed UTF-8 JSON payloads for verifiable data portability[cite: 3, 7].
-* **Ordinary Least Squares (OLS) Velocity Forecasting:** Dynamic linear regression engine modeling fortnightly expenditure curves, velocity trajectories, and runway solvency risks[cite: 3].
-* **SafeSpend™ Dynamic Liquidity Allocator:** Algorithmic daily capital bounds factoring remaining semester horizons, fixed overhead amortization, and historical burn rates[cite: 3].
+* **Affordability estimates:** Compares a proposed purchase with the available budget and recently recorded spending. Results are limited by missing or incomplete entries.
+* **`.rcd` archives:** Weekly compressed JSON records use a 5-byte `BWRCD` signature and SHA-256 checksum. The checksum detects accidental corruption; it is not a digital signature and does not prove that an archive is authentic.
+* **Fortnight spending forecast:** Fits an ordinary least-squares trend to daily recorded expenses and projects remaining cycle spend.
 * **Multi-Platform Deployment Architecture:**
   * **Desktop:** Standalone, single-file Windows PE binary (`.exe`) compiled via PyInstaller with bundled scikit-learn models and runtime asset resolvers[cite: 3].
   * **Mobile:** Android APK compiled via Flutter runtime and the Serious Python bridge[cite: 3].

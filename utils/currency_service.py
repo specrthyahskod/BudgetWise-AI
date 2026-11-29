@@ -1,8 +1,15 @@
 import os
 import json
 import urllib.request
+import math
+import sys
+from datetime import datetime, timezone
 
-CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "currency_cache.json")
+if getattr(sys, "frozen", False):
+    cache_dir = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".budgetwise")
+    CACHE_FILE = os.path.join(cache_dir, "BudgetWise AI", "currency_cache.json")
+else:
+    CACHE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "currency_cache.json")
 
 WORLD_COUNTRIES = {
     "Afghanistan": ("🇦🇫", "AFN", "؋", 46.50),
@@ -206,32 +213,60 @@ WORLD_COUNTRIES = {
 
 def load_country_currency_data():
     live_rates = {}
+    rate_timestamp = None
+    loaded_from_cache = False
     try:
         req = urllib.request.Request(
             "https://open.er-api.com/v6/latest/AUD",
             headers={"User-Agent": "BudgetWiseAI-App"}
         )
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        # Keep app startup responsive when offline; cached or bundled values are immediate.
+        with urllib.request.urlopen(req, timeout=1) as resp:
             data = json.loads(resp.read().decode('utf-8'))
-            if data.get("result") == "success":
-                live_rates = data.get("rates", {})
+            if data.get("result") == "success" and isinstance(data.get("rates"), dict):
+                live_rates = data["rates"]
+                rate_timestamp = data.get("time_last_update_utc") or datetime.now(timezone.utc).isoformat()
+                os.makedirs(os.path.dirname(CACHE_FILE), exist_ok=True)
                 with open(CACHE_FILE, "w", encoding="utf-8") as f:
-                    json.dump(live_rates, f)
+                    json.dump({"rates": live_rates, "updated_at": rate_timestamp}, f)
     except Exception:
         if os.path.exists(CACHE_FILE):
             try:
                 with open(CACHE_FILE, "r", encoding="utf-8") as f:
-                    live_rates = json.load(f)
+                    cached = json.load(f)
+                if isinstance(cached, dict) and isinstance(cached.get("rates"), dict):
+                    live_rates = cached["rates"]
+                    rate_timestamp = cached.get("updated_at")
+                    loaded_from_cache = True
+                elif isinstance(cached, dict):
+                    # Backward compatibility with the former rates-only cache.
+                    live_rates = cached
+                    rate_timestamp = datetime.fromtimestamp(os.path.getmtime(CACHE_FILE), timezone.utc).isoformat()
+                    loaded_from_cache = True
             except Exception:
                 live_rates = {}
 
     country_dict = {}
     for country, (flag, code, symbol, fallback_rate) in WORLD_COUNTRIES.items():
         key_name = f"{country} {flag}"
-        rate = live_rates.get(code, fallback_rate)
+        candidate_rate = live_rates.get(code)
+        is_live_rate = candidate_rate is not None
+        try:
+            rate = float(candidate_rate) if is_live_rate else float(fallback_rate)
+            if not math.isfinite(rate) or rate <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            rate = float(fallback_rate)
+            is_live_rate = False
         country_dict[key_name] = {
             "currency": f"{code} ({symbol})",
-            "rate": float(rate)
+            "rate": rate,
+            "rate_source": (
+                "Cached exchange-rate feed" if is_live_rate and loaded_from_cache
+                else "Live exchange-rate feed" if is_live_rate
+                else "Bundled reference rate"
+            ),
+            "rate_updated_at": rate_timestamp if is_live_rate else None,
         }
 
     return country_dict
