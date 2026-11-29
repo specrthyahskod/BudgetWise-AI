@@ -1,5 +1,1 @@
-flet
-flet-runtime
-finrest==0.1.1
-requests
-pydantic
+flet==0.86.5

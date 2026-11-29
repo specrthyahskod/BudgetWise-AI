@@ -30,10 +30,16 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Flet CLI
+      - name: Install pinned Flet CLI
         run: |
           python -m pip install --upgrade pip
-          pip install flet flet-cli
+          python -m pip install "flet[cli]==0.86.5"
+
+      - name: Verify Flutter and Flet versions
+        run: |
+          flutter --version
+          flet --version
+          python -c "import flet.version; expected='3.44.8'; actual=flet.version.flutter_version; print('Flet requires Flutter', actual); assert actual == expected, f'Expected Flutter {expected}, got {actual}'"
 
       - name: Accept Android Licenses
         run: yes | flutter doctor --android-licenses || true
@@ -41,7 +47,7 @@ jobs:
       - name: Build Standalone APK
         run: |
           rm -rf mobile/dist-mobile mobile/build
-          flet build apk ./mobile --module-name "mobile_main" --project "BudgetWise-AI" --flutter-build-args="--debug"
+          flet build apk ./mobile --module-name "mobile_main" --project "BudgetWise-AI" --yes --flutter-build-args="--debug"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
