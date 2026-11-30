@@ -30,6 +30,11 @@ def parse_purchase_amount(query: str):
         if len(explicit_matches) != 1:
             return None
         return float(explicit_matches[0].replace(",", ""))
+    # Accept a single amount in natural purchase questions such as
+    # "Can I buy shoes for 299?", while rejecting ambiguous multiple numbers.
+    unlabelled = list(re.finditer(rf"(?<![\w.]){number}(?![\w.])", query))
+    if len(unlabelled) == 1:
+        return float(unlabelled[0].group(1).replace(",", ""))
     plain_number = re.fullmatch(rf"\s*{number}\s*", query)
     if not plain_number:
         return None
@@ -54,28 +59,17 @@ def classify_expense(desc: str) -> str:
 async def main(page: ft.Page):
     page.title = "BudgetWise AI - Mobile Financial Companion"
     page.theme_mode = ft.ThemeMode.DARK
-    page.padding = 16
-    page.scroll = None
+    page.padding = 12
+    page.scroll = ft.ScrollMode.AUTO
 
-    auth_state = {"logged_in": False, "username": "Demo Student"}
+    auth_state = {"logged_in": False, "username": "My budget"}
     preferences = ft.SharedPreferences()
-    current_balance = 2850.00
-    weekly_budget = 500.00
+    current_balance = 0.0
+    weekly_budget = 0.0
+    transactions = []
+    has_saved_ledger = False
 
-    today = datetime.now()
-    transactions = [
-        {"date": (today - timedelta(days=1)).strftime("%Y-%m-%d"), "category": "Groceries", "description": "Woolworths Supermarket", "amount": 84.50},
-        {"date": (today - timedelta(days=3)).strftime("%Y-%m-%d"), "category": "Transport", "description": "Opal Card Top-up", "amount": 35.00},
-        {"date": (today - timedelta(days=5)).strftime("%Y-%m-%d"), "category": "Utilities", "description": "Airtel / Mobile Recharge", "amount": 45.00},
-        {"date": (today - timedelta(days=7)).strftime("%Y-%m-%d"), "category": "Dining", "description": "Campus Bistro Meal", "amount": 22.00},
-        {"date": (today - timedelta(days=9)).strftime("%Y-%m-%d"), "category": "Academic", "description": "Stationery & Textbooks", "amount": 62.50},
-        {"date": (today - timedelta(days=16)).strftime("%Y-%m-%d"), "category": "Groceries", "description": "Coles Groceries", "amount": 92.20},
-        {"date": (today - timedelta(days=18)).strftime("%Y-%m-%d"), "category": "Transport", "description": "Metro Transport Pass", "amount": 60.00},
-        {"date": (today - timedelta(days=22)).strftime("%Y-%m-%d"), "category": "Entertainment", "description": "Weekend Cinema", "amount": 42.00},
-        {"date": (today - timedelta(days=26)).strftime("%Y-%m-%d"), "category": "Academic", "description": "Reference Books", "amount": 55.00}
-    ]
-
-    # Keep the mobile ledger on this device. This is demo/local storage, not account sync.
+    # Keep the user's ledger on this device; there is no online account service.
     saved_ledger = await preferences.get("budgetwise.mobile.ledger.v1")
     if isinstance(saved_ledger, str) and len(saved_ledger) <= 8 * 1024 * 1024:
         try:
@@ -101,27 +95,31 @@ async def main(page: ft.Page):
             if (
                 valid_transactions
                 and math.isfinite(saved_balance) and -100_000_000 <= saved_balance <= 100_000_000
-                and math.isfinite(saved_weekly_budget) and 0 < saved_weekly_budget <= 10_000_000
+                and math.isfinite(saved_weekly_budget) and 0 <= saved_weekly_budget <= 10_000_000
             ):
                 transactions = saved_transactions
                 current_balance = saved_balance
                 weekly_budget = saved_weekly_budget
+                auth_state["username"] = str(saved.get("username") or "My budget")[:50]
+                has_saved_ledger = True
         except (ValueError, TypeError, json.JSONDecodeError):
             pass
 
     # ---------------- 1. AUTH VIEW ----------------
-    auth_title = ft.Text("BudgetWise Demo", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
-    auth_subtitle = ft.Text("Sample ledger stored on this device. Account sign-in and cloud sync are not available in this build. Do not enter a real password.", size=12, color=ft.Colors.GREY_400, text_align=ft.TextAlign.CENTER)
-    username_field = ft.TextField(label="Display name (optional)", value="Demo Student", prefix_icon=ft.Icons.PERSON)
+    auth_title = ft.Text("Set up this device", size=22, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
+    auth_subtitle = ft.Text("Track spending and plan a budget. Your data stays on this device; there is no online account or cloud backup.", size=13, color=ft.Colors.GREY_300, text_align=ft.TextAlign.CENTER)
+    username_field = ft.TextField(label="Your name (optional)", hint_text="e.g. Alex", prefix_icon=ft.Icons.PERSON, max_length=50)
     auth_error_lbl = ft.Text("", size=12, color=ft.Colors.RED_400)
 
-    submit_auth_text = ft.Text("Continue with demo data", size=14, weight=ft.FontWeight.BOLD)
+    submit_auth_text = ft.Text("Get started", size=14, weight=ft.FontWeight.BOLD)
 
-    def handle_auth_submit(e):
-        user = (username_field.value or "Demo Student").strip()[:50] or "Demo Student"
+    async def handle_auth_submit(e):
+        user = (username_field.value or "").strip()[:50] or "My budget"
         auth_state["logged_in"] = True
         auth_state["username"] = user
-        header_user_tag.value = f"Demo: {user}"
+        header_user_tag.value = user
+        logout_btn.visible = True
+        await persist_ledger()
         switch_to_app()
 
     submit_auth_btn = ft.ElevatedButton(
@@ -146,17 +144,25 @@ async def main(page: ft.Page):
         ),
         padding=20,
         bgcolor=ft.Colors.BLUE_GREY_900,
-        border_radius=12
+        border_radius=12,
+        height=360
     )
-    auth_view = ft.Container(content=auth_card, alignment=ft.Alignment(0, 0), padding=8, expand=True, visible=True)
+    auth_view = ft.Column(
+        [auth_card],
+        alignment=ft.MainAxisAlignment.CENTER,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        scroll=ft.ScrollMode.AUTO,
+        expand=True,
+        visible=True,
+    )
 
     def resize_auth(e=None):
-        available = page.width or 400
-        field_width = max(200, min(380, available - 96))
+        available = max(216, (page.width or 400) - 2 * page.padding)
+        field_width = max(180, min(380, available - 48))
         username_field.width = field_width
         auth_subtitle.width = field_width
         submit_auth_btn.width = field_width
-        auth_card.width = field_width + 40
+        auth_card.width = min(420, field_width + 32)
         if e is not None:
             page.update()
 
@@ -164,9 +170,9 @@ async def main(page: ft.Page):
     page.on_resize = resize_auth
 
     # ---------------- 2. DASHBOARD VIEW ----------------
-    card_balance_val = ft.Text(f"${current_balance:,.2f} AUD", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400)
-    card_spent_val = ft.Text("$0.00 AUD", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_400)
-    card_safespend_val = ft.Text("$0.00/day", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400)
+    card_balance_val = ft.Text(f"${current_balance:,.2f}", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    card_spent_val = ft.Text("$0.00", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.RED_400, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+    card_safespend_val = ft.Text("$0.00/day", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
 
     def calculate_dashboard_metrics():
         today_date = datetime.now().date()
@@ -180,8 +186,8 @@ async def main(page: ft.Page):
 
     def update_metric_cards():
         s, r, ss = calculate_dashboard_metrics()
-        card_balance_val.value = f"${current_balance:,.2f} AUD"
-        card_spent_val.value = f"${s:,.2f} AUD"
+        card_balance_val.value = f"${current_balance:,.2f}"
+        card_spent_val.value = f"${s:,.2f}"
         card_safespend_val.value = f"${ss:,.2f}/day"
 
     metrics_row = ft.Row(
@@ -189,39 +195,39 @@ async def main(page: ft.Page):
             ft.Container(
                 content=ft.Column(
                     [
-                        ft.Text("BALANCE", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
+                        ft.Text("Balance", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
                         card_balance_val
                     ],
                     spacing=4
                 ),
                 bgcolor=ft.Colors.BLUE_GREY_900,
-                padding=16,
+                padding=10,
                 border_radius=8,
                 expand=1
             ),
             ft.Container(
                 content=ft.Column(
                     [
-                        ft.Text("WEEKLY SPENT", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
+                        ft.Text("Spent this week", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
                         card_spent_val
                     ],
                     spacing=4
                 ),
                 bgcolor=ft.Colors.BLUE_GREY_900,
-                padding=16,
+                padding=10,
                 border_radius=8,
                 expand=1
             ),
             ft.Container(
                 content=ft.Column(
                     [
-                        ft.Text("SAFESPEND", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
+                        ft.Text("Per day", size=10, weight=ft.FontWeight.BOLD, color=ft.Colors.GREY_400),
                         card_safespend_val
                     ],
                     spacing=4
                 ),
                 bgcolor=ft.Colors.BLUE_GREY_900,
-                padding=16,
+                padding=10,
                 border_radius=8,
                 expand=1
             )
@@ -229,7 +235,7 @@ async def main(page: ft.Page):
         spacing=12
     )
 
-    ledger_rows_column = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
+    ledger_rows_column = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, height=240)
 
     def refresh_ledger():
         ledger_rows_column.controls.clear()
@@ -257,12 +263,12 @@ async def main(page: ft.Page):
         update_metric_cards()
         refresh_reports()
 
-    tx_desc = ft.TextField(label="Transaction Note", hint_text="e.g. Woolworths groceries or Opal card", expand=3, max_length=200)
-    tx_amt = ft.TextField(label="Cost (AUD)", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
+    tx_desc = ft.TextField(label="What did you buy?", hint_text="e.g. Groceries or bus fare", expand=True, max_length=200)
+    tx_amt = ft.TextField(label="Amount (AUD)", keyboard_type=ft.KeyboardType.NUMBER, expand=True)
     tx_cat = ft.Dropdown(
         label="Category",
         options=[
-            ft.dropdown.Option("Auto Categorize"),
+            ft.dropdown.Option("Choose for me"),
             ft.dropdown.Option("Groceries"),
             ft.dropdown.Option("Transport"),
             ft.dropdown.Option("Dining"),
@@ -270,30 +276,31 @@ async def main(page: ft.Page):
             ft.dropdown.Option("Academic"),
             ft.dropdown.Option("Entertainment")
         ],
-        value="Auto Categorize",
-        expand=2
+        value="Choose for me",
+        expand=True
     )
 
     tx_feedback = ft.Text("", size=11, color=ft.Colors.RED_300)
     balance_input = ft.TextField(
-        label="Current balance (AUD)",
+        label="Money available (AUD)",
         value=f"{current_balance:.2f}",
         keyboard_type=ft.KeyboardType.NUMBER,
         expand=1,
     )
     budget_input = ft.TextField(
-        label="Weekly budget (AUD)",
+        label="Weekly spending limit (AUD)",
         value=f"{weekly_budget:.2f}",
         keyboard_type=ft.KeyboardType.NUMBER,
         expand=1,
     )
-    settings_feedback = ft.Text("Saved on this device only.", size=11, color=ft.Colors.GREY_400)
+    settings_feedback = ft.Text("Your data stays on this device.", size=11, color=ft.Colors.GREY_400)
 
     async def persist_ledger():
         await preferences.set(
             "budgetwise.mobile.ledger.v1",
             json.dumps(
                 {
+                    "username": auth_state["username"],
                     "current_balance": current_balance,
                     "weekly_budget": weekly_budget,
                     "transactions": transactions,
@@ -308,9 +315,9 @@ async def main(page: ft.Page):
             new_balance = float(balance_input.value or "")
             new_budget = float(budget_input.value or "")
             if not math.isfinite(new_balance) or not -100_000_000 <= new_balance <= 100_000_000:
-                raise ValueError("Current balance must be between -$100,000,000 and $100,000,000.")
+                raise ValueError("Enter a balance between -$100,000,000 and $100,000,000.")
             if not math.isfinite(new_budget) or not 0 < new_budget <= 10_000_000:
-                raise ValueError("Weekly budget must be between $0.01 and $10,000,000.")
+                raise ValueError("Enter a weekly limit from $0.01 to $10,000,000.")
 
             current_balance = new_balance
             weekly_budget = new_budget
@@ -328,7 +335,7 @@ async def main(page: ft.Page):
             settings_feedback.color = ft.Colors.RED_300
             page.update()
 
-    save_settings_btn = ft.ElevatedButton("Save setup", on_click=save_settings_click)
+    save_settings_btn = ft.ElevatedButton("Save budget", on_click=save_settings_click)
 
     async def add_tx_click(e):
         try:
@@ -344,7 +351,7 @@ async def main(page: ft.Page):
                 return
 
             chosen_cat = tx_cat.value
-            if not chosen_cat or chosen_cat == "Auto Categorize":
+            if not chosen_cat or chosen_cat == "Choose for me":
                 chosen_cat = classify_expense(desc)
 
             new_entry = {
@@ -360,7 +367,7 @@ async def main(page: ft.Page):
 
             tx_desc.value = ""
             tx_amt.value = ""
-            tx_cat.value = "Auto Categorize"
+            tx_cat.value = "Choose for me"
             balance_input.value = f"{current_balance:.2f}"
             refresh_ledger()
             await persist_ledger()
@@ -373,7 +380,7 @@ async def main(page: ft.Page):
             page.update()
 
     add_tx_btn = ft.ElevatedButton(
-        content=ft.Text("Log Transaction"),
+        content=ft.Text("Add expense"),
         icon=ft.Icons.ADD_CARD,
         on_click=add_tx_click,
         bgcolor=ft.Colors.BLUE_700,
@@ -383,7 +390,7 @@ async def main(page: ft.Page):
     ledger_header = ft.Container(
         content=ft.Row(
             [
-                ft.Text("Recent transactions", weight=ft.FontWeight.BOLD, size=13),
+                ft.Text("Recent activity", weight=ft.FontWeight.BOLD, size=13),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN
         ),
@@ -404,29 +411,30 @@ async def main(page: ft.Page):
         bgcolor=ft.Colors.BLACK,
         padding=8,
         border_radius=8,
-        expand=True
+        expand=False
     )
 
     dashboard_view = ft.Column(
         controls=[
-            ft.Text("Financial Health & Velocity Ledger", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
+            ft.Text("Your spending", size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             metrics_row,
-            ft.Text("Planning setup", size=14, weight=ft.FontWeight.BOLD),
-            ft.Row([balance_input, budget_input, save_settings_btn], wrap=True),
+            ft.Text("Your budget", size=14, weight=ft.FontWeight.BOLD),
+            ft.Column([balance_input, budget_input, save_settings_btn], spacing=8),
             settings_feedback,
-            ft.Row([tx_desc, tx_amt, tx_cat, add_tx_btn], wrap=True),
+            ft.Column([tx_desc, tx_amt, tx_cat, add_tx_btn], spacing=8),
             tx_feedback,
             ledger_container
         ],
         spacing=12,
         expand=True,
+        scroll=ft.ScrollMode.AUTO,
         visible=False
     )
 
     # ---------------- 3. CALCULATOR VIEW ----------------
-    calc_wage_input = ft.TextField(label="Contract Hourly Wage ($)", value="28.50", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
-    calc_hours_input = ft.TextField(label="Fortnight Hours Worked", value="44", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
-    calc_weeks_input = ft.TextField(label="Semester Runway (Weeks)", value="18", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
+    calc_wage_input = ft.TextField(label="Hourly pay (AUD)", value="28.50", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
+    calc_hours_input = ft.TextField(label="Hours per 2 weeks", value="44", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
+    calc_weeks_input = ft.TextField(label="Weeks to estimate", value="18", keyboard_type=ft.KeyboardType.NUMBER, expand=1)
     calc_output_text = ft.Text(size=12, weight=ft.FontWeight.W_500)
 
     def execute_advanced_calculator(e):
@@ -464,12 +472,12 @@ async def main(page: ft.Page):
             calc_output_text.value = (
                 f"=== PLANNING ESTIMATE (AUD) ===\n"
                 f"• Standard student-visa hours check: {visa_badge}\n"
-                f"• Fortnight Gross Earnings: ${gross_fn:,.2f} AUD\n"
-                f"• Estimated Resident Income Tax: -${tax_withheld:,.2f} AUD/fn\n"
-                f"• Fortnight Take-Home Net: ${net_fn:,.2f} AUD\n"
-                f"• Indicative Employer Super (12%): +${super_fn:,.2f} AUD\n\n"
-                f"• Projected Semester Net Capital ({weeks:.0f} wks): ${total_projected_net:,.2f} AUD\n"
-                f"• Indicative Weekly Net: ${net_fn / 2:,.2f} AUD/week\n\n"
+                f"• Pay before tax (2 weeks): ${gross_fn:,.2f} AUD\n"
+                f"• Estimated tax (2 weeks): -${tax_withheld:,.2f} AUD\n"
+                f"• Estimated take-home pay (2 weeks): ${net_fn:,.2f} AUD\n"
+                f"• Estimated super (12%): +${super_fn:,.2f} AUD\n\n"
+                f"• Estimated take-home pay over {weeks:.0f} weeks: ${total_projected_net:,.2f} AUD\n"
+                f"• Estimated weekly take-home pay: ${net_fn / 2:,.2f} AUD\n\n"
                 f"Estimate assumes an Australian tax resident earning the same amount for a full year. It excludes Medicare levy, offsets and other personal factors. The 48-hour check is the standard Subclass 500 limit while study is in session; exceptions and scheduled breaks apply. Verify your own tax and visa conditions."
             )
             page.update()
@@ -478,7 +486,7 @@ async def main(page: ft.Page):
             page.update()
 
     calc_btn = ft.ElevatedButton(
-        content=ft.Text("Run Simulator"),
+        content=ft.Text("Estimate pay"),
         icon=ft.Icons.CALCULATE,
         on_click=execute_advanced_calculator,
         bgcolor=ft.Colors.BLUE_600
@@ -486,7 +494,7 @@ async def main(page: ft.Page):
 
     calculator_view = ft.Column(
         controls=[
-            ft.Text("Student Financial & Compliance Calculator", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
+            ft.Text("Pay estimate", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             ft.Text("Australian resident tax estimate and standard student-visa hours check. Verify rules for your circumstances.", size=12, color=ft.Colors.GREY_400),
             ft.Row([calc_wage_input, calc_hours_input, calc_weeks_input]),
             calc_btn,
@@ -503,11 +511,11 @@ async def main(page: ft.Page):
     report_summary_text = ft.Text(size=12)
 
     report_horizon = ft.Dropdown(
-        label="Fortnight Cycle Filter",
-        value="Current Fortnight",
+        label="Date range",
+        value="Current 2 weeks",
         options=[
-            ft.dropdown.Option("Current Fortnight"),
-            ft.dropdown.Option("Previous Fortnight"),
+            ft.dropdown.Option("Current 2 weeks"),
+            ft.dropdown.Option("Previous 2 weeks"),
             ft.dropdown.Option("All Time")
         ],
         width=280,
@@ -523,14 +531,14 @@ async def main(page: ft.Page):
             if c not in existing_keys:
                 report_horizon.options.append(ft.dropdown.Option(key=c, text=f"Fortnight {c}"))
 
-        selected = report_horizon.value or "Current Fortnight"
+        selected = report_horizon.value or "Current 2 weeks"
         today_dt = datetime.now()
         cur_cycle = get_fortnight_index(today_dt.strftime("%Y-%m-%d"))
         prev_cycle = get_fortnight_index((today_dt - timedelta(days=14)).strftime("%Y-%m-%d"))
 
-        if selected == "Current Fortnight":
+        if selected == "Current 2 weeks":
             scoped_tx = [t for t in transactions if get_fortnight_index(t["date"]) == cur_cycle]
-        elif selected == "Previous Fortnight":
+        elif selected == "Previous 2 weeks":
             scoped_tx = [t for t in transactions if get_fortnight_index(t["date"]) == prev_cycle]
         elif selected == "All Time":
             scoped_tx = list(transactions)
@@ -540,7 +548,7 @@ async def main(page: ft.Page):
         total_spent = sum(t["amount"] for t in scoped_tx)
 
         if total_spent == 0 or len(scoped_tx) == 0:
-            report_summary_text.value = f"No expenditure transactions logged for cycle: {selected}."
+            report_summary_text.value = f"No expenses recorded for: {selected}."
             page.update()
             return
 
@@ -569,19 +577,19 @@ async def main(page: ft.Page):
 
         top_cat = max(cat_totals.keys(), key=lambda k: cat_totals[k])
         report_summary_text.value = (
-            f"• Scoped Interval: {selected}\n"
-            f"• Aggregate Period Expenditure: ${total_spent:,.2f} AUD\n"
-            f"• Logged Transaction Count: {len(scoped_tx)} entries\n"
-            f"• Dominant Outlay Category: {top_cat} (${cat_totals[top_cat]:,.2f})"
+            f"• Date range: {selected}\n"
+            f"• Total spent: ${total_spent:,.2f} AUD\n"
+            f"• Purchases: {len(scoped_tx)} entries\n"
+            f"• Top category: {top_cat} (${cat_totals[top_cat]:,.2f})"
         )
         page.update()
 
     reports_view = ft.Column(
         controls=[
-            ft.Text("Financial Expense Reports", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
+            ft.Text("Spending report", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             report_horizon,
             ft.Container(content=report_summary_text, bgcolor=ft.Colors.BLUE_GREY_900, padding=12, border_radius=8),
-            ft.Text("Categorical Breakdown", size=14, weight=ft.FontWeight.BOLD),
+            ft.Text("Spending by category", size=14, weight=ft.FontWeight.BOLD),
             report_breakdown_col
         ],
         spacing=14,
@@ -592,13 +600,13 @@ async def main(page: ft.Page):
 
     # ---------------- 5. AFFORDABILITY VIEW ----------------
     afford_query_input = ft.TextField(
-        label="Ask e.g. 'Can I buy an iPad for $500?' or 'MacBook for $2400'",
-        hint_text="Ask your affordability query...",
+        label="What are you thinking of buying?",
+        hint_text="e.g. Shoes for $299",
         expand=True
     )
     afford_wage_input = ft.TextField(
-        label="Optional net hourly pay (AUD)",
-        hint_text="Leave blank to skip work-hour estimate",
+        label="Hourly pay (optional, AUD)",
+        hint_text="Used to estimate work hours",
         keyboard_type=ft.KeyboardType.NUMBER,
         width=260,
     )
@@ -640,21 +648,21 @@ async def main(page: ft.Page):
             daily_ss = max(0.0, rem_bal / days_left)
 
             if current_balance < cost:
-                verdict = "CANNOT AFFORD ⛔"
-                msg = f"{item_name} (${cost:,.2f} AUD) exceeds your liquid balance (${current_balance:,.2f} AUD)."
+                verdict = "Over your available balance"
+                msg = f"{item_name} (${cost:,.2f} AUD) exceeds your available balance (${current_balance:,.2f} AUD)."
             elif daily_ss < 30.0:
-                verdict = "CAUTION 🟡"
-                msg = f"{item_name} reduces remaining daily SafeSpend to ${daily_ss:,.2f}/day for {days_left} days."
+                verdict = "This may be tight"
+                msg = f"{item_name} leaves about ${daily_ss:,.2f}/day for {days_left} days."
             else:
-                verdict = "SAFE TO BUY ✅"
-                msg = f"{item_name} fits cleanly into your budget with ${daily_ss:,.2f}/day SafeSpend reserve."
+                verdict = "Looks within your budget"
+                msg = f"{item_name} leaves about ${daily_ss:,.2f} per day for the rest of this week."
 
             afford_output.value = (
-                f"=== {verdict} (Micro Velocity Engine < $2,000) ===\n"
+                f"{verdict}\n"
                 f"{msg}\n\n"
                 f"{work_hours_line}"
-                f"• Projected Balance: ${rem_bal:,.2f} AUD\n"
-                f"• Daily SafeSpend Allowance: ${daily_ss:,.2f}/day"
+                f"• Balance after purchase: ${rem_bal:,.2f} AUD\n"
+                f"• Left per day: ${daily_ss:,.2f}/day"
             )
         else:
             reserve_cutoff = (datetime.now() - timedelta(days=21)).strftime("%Y-%m-%d")
@@ -666,25 +674,25 @@ async def main(page: ft.Page):
             surplus = rem_bal - emergency_reserve
 
             if current_balance < cost:
-                verdict = "INSUFFICIENT CAPITAL ⛔"
+                verdict = "Over your available balance"
                 msg = f"Cannot afford {item_name}. Balance shortfall of ${cost - current_balance:,.2f} AUD."
             elif surplus < 0:
-                verdict = "STRUCTURAL DEFICIT ⚠️"
-                msg = f"Allocating ${cost:,.2f} AUD infringes on your 6-week safety runway (${emergency_reserve:,.2f} AUD)."
+                verdict = "This may use your recent spending buffer"
+                msg = f"This purchase is higher than your recent spending buffer of ${emergency_reserve:,.2f} AUD."
             else:
-                verdict = "CAPITAL APPROVED ✅"
-                msg = f"{item_name} is approved. Preserves safety runway with ${surplus:,.2f} AUD surplus."
+                verdict = "Looks within your budget"
+                msg = f"{item_name} appears to leave ${surplus:,.2f} AUD after your recent spending buffer."
 
             afford_output.value = (
-                f"=== {verdict} (Macro Capital Runway Engine ≥ $2,000) ===\n"
+                f"{verdict}\n"
                 f"{msg}\n\n"
-                f"{work_hours_line}• 21-day recorded-spend reserve: ${emergency_reserve:,.2f} AUD\n"
-                f"• Post-Purchase Surplus: ${surplus:,.2f} AUD"
+                f"{work_hours_line}• Recent expenses (21 days): ${emergency_reserve:,.2f} AUD\n"
+                f"• Left after recent expenses: ${surplus:,.2f} AUD"
             )
         page.update()
 
     afford_calc_btn = ft.ElevatedButton(
-        content=ft.Text("Evaluate"),
+        content=ft.Text("Check budget"),
         icon=ft.Icons.ANALYTICS,
         on_click=run_affordability_calc,
         bgcolor=ft.Colors.LIGHT_BLUE_700
@@ -692,9 +700,9 @@ async def main(page: ft.Page):
 
     affordability_view = ft.Column(
         controls=[
-            ft.Text("Affordability Decision Engine", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
-            ft.Text("Planning estimate from your balance and recorded spending; this is not financial advice.", size=12, color=ft.Colors.GREY_400),
-            ft.Row([afford_query_input, afford_calc_btn], wrap=True),
+            ft.Text("Can I afford it?", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
+            ft.Text("A simple estimate based on the balance and expenses you entered.", size=12, color=ft.Colors.GREY_400),
+            ft.Column([afford_query_input, afford_calc_btn], spacing=8),
             afford_wage_input,
             ft.Container(content=afford_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
         ],
@@ -753,7 +761,7 @@ async def main(page: ft.Page):
             page.update()
 
     export_rcd_btn = ft.ElevatedButton(
-        content=ft.Text("Export Current Week .rcd"),
+        content=ft.Text("Save this week’s backup"),
         icon=ft.Icons.LOCK,
         on_click=pack_rcd_archive,
         bgcolor=ft.Colors.TEAL_700
@@ -761,8 +769,8 @@ async def main(page: ft.Page):
 
     archive_view = ft.Column(
         controls=[
-            ft.Text(".rcd Financial Archive Container", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
-            ft.Text("Save a compressed weekly ledger with a SHA-256 checksum for accidental-corruption checks.", size=12, color=ft.Colors.GREY_400),
+            ft.Text("Weekly backup", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
+            ft.Text("Export a copy of this week’s expenses to keep as a backup.", size=12, color=ft.Colors.GREY_400),
             export_rcd_btn,
             ft.Container(content=rcd_status_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
         ],
@@ -785,26 +793,28 @@ async def main(page: ft.Page):
         selected_index=0,
         on_change=on_nav_change,
         destinations=[
-            ft.NavigationBarDestination(icon=ft.Icons.DASHBOARD, label="Dashboard"),
-            ft.NavigationBarDestination(icon=ft.Icons.CALCULATE, label="Calculator"),
+            ft.NavigationBarDestination(icon=ft.Icons.DASHBOARD, label="Home"),
+            ft.NavigationBarDestination(icon=ft.Icons.CALCULATE, label="Pay"),
             ft.NavigationBarDestination(icon=ft.Icons.BAR_CHART, label="Reports"),
-            ft.NavigationBarDestination(icon=ft.Icons.CHAT_BUBBLE, label="Affordability"),
-            ft.NavigationBarDestination(icon=ft.Icons.ARCHIVE, label="Archives"),
+            ft.NavigationBarDestination(icon=ft.Icons.CHAT_BUBBLE, label="Buy"),
+            ft.NavigationBarDestination(icon=ft.Icons.ARCHIVE, label="Backup"),
         ]
     )
 
-    header_user_tag = ft.Text("Not Logged In", size=12, color=ft.Colors.LIGHT_BLUE_300)
+    header_user_tag = ft.Text("", size=12, color=ft.Colors.LIGHT_BLUE_300)
 
     def logout_click(e):
         auth_state["logged_in"] = False
+        username_field.value = auth_state["username"] if auth_state["username"] != "My budget" else ""
+        logout_btn.visible = False
         nav_bar.visible = False
         for v in app_views:
             v.visible = False
         auth_view.visible = True
-        header_user_tag.value = "Not Logged In"
+        header_user_tag.value = ""
         page.update()
 
-    logout_btn = ft.IconButton(icon=ft.Icons.LOGOUT, tooltip="Logout", on_click=logout_click)
+    logout_btn = ft.IconButton(icon=ft.Icons.SWITCH_ACCOUNT, tooltip="Change name", on_click=logout_click, visible=False)
 
     app_header = ft.Row(
         [
@@ -843,6 +853,13 @@ async def main(page: ft.Page):
         ft.Divider(height=1),
         content_area
     )
+
+    if has_saved_ledger:
+        username_field.value = auth_state["username"] if auth_state["username"] != "My budget" else ""
+        auth_state["logged_in"] = True
+        header_user_tag.value = auth_state["username"]
+        logout_btn.visible = True
+        switch_to_app()
 
     refresh_reports()
 
