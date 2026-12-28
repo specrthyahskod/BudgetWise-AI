@@ -602,10 +602,12 @@ class home(QWidget):
         self.budget_alert_threshold = 80
         self.ai_strictness = "Standard (EWMA Balanced)"
         self.report_export_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        self.is_demo_mode = False
 
         self.init_ui()
 
     def set_username(self, username):
+        self.is_demo_mode = False
         self.username = username
         all_accounts = self.data_manager.load_data()
         legacy_credentials_removed = False
@@ -665,6 +667,45 @@ class home(QWidget):
         self.populate_table()
         self.recalculate_totals()
         self.check_and_handle_fortnight_cycle()
+
+    def load_demo_mode(self):
+        """Populate in-memory sample student data without writing to disk."""
+        today = QDate.currentDate()
+        self.is_demo_mode = True
+        self.username = "Demo Student"
+        self.hourly_wage = 26.44
+        self.hours_per_shift = 6.0
+        self.work_days = [
+            today.addDays(-offset).toString("yyyy-MM-dd")
+            for offset in (6, 5, 3, 2, 1)
+        ]
+        self.emergency_vault = 450.00
+        self.selected_country = "India 🇮🇳"
+        self.profile_pic_path = ""
+        self.fortnight_start_date = today.addDays(-6)
+        self.history_data = []
+        self.transactions_data = [
+            [today.addDays(-6).toString("yyyy-MM-dd"), "Coles Supermarket Groceries", "Food", "-$64.20", 64.20],
+            [today.addDays(-5).toString("yyyy-MM-dd"), "Metro Train & Opal Top-up", "Transport", "-$28.00", 28.00],
+            [today.addDays(-4).toString("yyyy-MM-dd"), "Campus Bookstore Textbook", "Education", "-$52.50", 52.50],
+            [today.addDays(-3).toString("yyyy-MM-dd"), "Tutoring Session Payout", "Income", "+$90.00", 90.00],
+            [today.addDays(-2).toString("yyyy-MM-dd"), "Domino's Pizza Dinner", "Food", "-$22.00", 22.00],
+            [today.addDays(-1).toString("yyyy-MM-dd"), "Spotify Student Plan", "Entertainment", "-$6.99", 6.99],
+        ]
+
+        self.welcome_label.setText("Demo Mode — Sample Student Data (not saved) 👋")
+        idx = self.sidebar_country_combo.findText(self.selected_country)
+        if idx != -1:
+            self.sidebar_country_combo.setCurrentIndex(idx)
+        self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
+
+        resolved_name, limit_info = resolve_country_limit(self.selected_country)
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
+        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
+
+        self.update_avatar_display()
+        self.populate_table()
+        self.recalculate_totals()
 
     def generate_report_text(self, budget, transactions, cycle_label):
         total_income = sum(item[4] for item in transactions if item[2] == "Income")
@@ -817,6 +858,8 @@ class home(QWidget):
             self.set_username(self.username)
 
     def save_state(self):
+        if self.is_demo_mode:
+            return
         all_accounts = self.data_manager.load_data()
         all_accounts[self.username] = {
             "username": self.username,

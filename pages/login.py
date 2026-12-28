@@ -6,6 +6,7 @@ from utils.excel_manager import authenticate_user
 
 class Login(QWidget):
     login_successful = pyqtSignal(str)
+    demo_requested = pyqtSignal()
     forgot_password_requested = pyqtSignal()
     signup_requested = pyqtSignal()
 
@@ -71,6 +72,24 @@ class Login(QWidget):
         """)
         self.login_btn.clicked.connect(self.handle_login)
 
+        self.demo_btn = QPushButton("Try Demo (Sample Data)")
+        self.demo_btn.setFixedWidth(280)
+        self.demo_btn.setFixedHeight(36)
+        self.demo_btn.setStyleSheet("""
+            QPushButton {
+                background-color: #0F172A;
+                color: #F8FAFC;
+                font-weight: bold;
+                border: 1px solid #334155;
+                border-radius: 5px;
+            }
+            QPushButton:hover {
+                background-color: #1E293B;
+                border-color: #38BDF8;
+            }
+        """)
+        self.demo_btn.clicked.connect(self.demo_requested.emit)
+
         self.signup_btn = QPushButton("Don't have an account? Sign Up")
         self.signup_btn.setFixedWidth(280)
         self.signup_btn.setFlat(True)
@@ -96,6 +115,7 @@ class Login(QWidget):
         layout.addWidget(self.password_input)
         layout.addWidget(self.forgot_btn)
         layout.addWidget(self.login_btn)
+        layout.addWidget(self.demo_btn)
         layout.addWidget(self.signup_btn)
         layout.addWidget(self.error_label)
 

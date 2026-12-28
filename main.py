@@ -344,6 +344,7 @@ class BudgetWiseApp(QWidget):
         self.stacked_widget.addWidget(self.calc_page)
 
         self.login_widget.login_successful.connect(self.on_login_success)
+        self.login_widget.demo_requested.connect(self.on_demo_login)
         self.login_widget.forgot_password_requested.connect(lambda: self.switch_page(2))
         self.login_widget.signup_requested.connect(lambda: self.switch_page(3))
         self.reset_page.back_to_login_requested.connect(lambda: self.switch_page(0))
@@ -472,6 +473,11 @@ class BudgetWiseApp(QWidget):
 
     def on_login_success(self, username):
         self.home_page.set_username(username)
+        self.setup_affordability_sidebar_button()
+        self.switch_page(1)
+
+    def on_demo_login(self):
+        self.home_page.load_demo_mode()
         self.setup_affordability_sidebar_button()
         self.switch_page(1)
 
