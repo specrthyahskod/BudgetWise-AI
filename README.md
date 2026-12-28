@@ -27,7 +27,7 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 
 ---
 
-## SETUP INSTRCTIONS: 
+## SETUP INSTRUCTIONS: 
 
 [Click here to download the app (Windows 11+/Linux)](https://github.com/specrthyahskod/BudgetWise-AI/releases/download/application/Win-standalone_app32.zip)
 
@@ -115,7 +115,7 @@ Available natively on desktop via PyQt5 and mobile via Flet/Flutter, underpinned
 ### Step 1: Clone Repository & Initialize Environment
 
 ```bash
-git clone [https://github.com/specrthyahskod/BudgetWise-AI.git](https://github.com/specrthyahskod/BudgetWise-AI.git)
+git clone https://github.com/specrthyahskod/BudgetWise-AI.git
 cd BudgetWise-AI
 
 # Create and activate virtual environment

@@ -29,7 +29,7 @@ class UserDataManager:
             return deepcopy(self.default_data)
 
         try:
-            with open(self.filepath, "r") as f:
+            with open(self.filepath, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data if isinstance(data, dict) else deepcopy(self.default_data)
         except Exception:

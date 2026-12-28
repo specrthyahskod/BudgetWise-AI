@@ -76,36 +76,37 @@ def authenticate_user(username_or_email, password):
         return False, "No registered users found. Please sign up first."
 
     wb = load_workbook(EXCEL_FILE)
-    if "Users" not in wb.sheetnames:
-        return False, "No registered users found. Please sign up first."
-    
-    ws = wb["Users"]
+    try:
+        if "Users" not in wb.sheetnames:
+            return False, "No registered users found. Please sign up first."
 
-    for row_index, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-        if not row or len(row) < 3:
-            continue
-        
-        db_fullname, db_email, db_password = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
+        ws = wb["Users"]
 
-        if username_or_email.lower() in (db_fullname.lower(), db_email.lower()):
-            if _password_matches(db_password, password):
-                if not db_password.startswith("pbkdf2_sha256$"):
-                    ws.cell(row=row_index, column=3, value=_hash_password(password))
-                    wb.save(EXCEL_FILE)
-                wb.close()
-                return True, db_fullname  
-            else:
-                wb.close()
-                return False, "Incorrect password."
+        for row_index, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+            if not row or len(row) < 3:
+                continue
 
-    wb.close()
-    return False, "User account not found."
+            db_fullname, db_email, db_password = str(row[0] or ""), str(row[1] or ""), str(row[2] or "")
+
+            if username_or_email.lower() in (db_fullname.lower(), db_email.lower()):
+                if _password_matches(db_password, password):
+                    if not db_password.startswith("pbkdf2_sha256$"):
+                        ws.cell(row=row_index, column=3, value=_hash_password(password))
+                        wb.save(EXCEL_FILE)
+                    return True, db_fullname
+                else:
+                    return False, "Incorrect password."
+
+        return False, "User account not found."
+    finally:
+        wb.close()
 
 
-def update_user_password(username_or_email, new_password):
-    if not os.path.exists(EXCEL_FILE):
+def update_user_password(username_or_email, new_password, filepath=None):
+    target_file = filepath or EXCEL_FILE
+    if not os.path.exists(target_file):
         return False
-    wb = load_workbook(EXCEL_FILE)
+    wb = load_workbook(target_file)
     try:
         if "Users" not in wb.sheetnames:
             return False
@@ -116,7 +117,7 @@ def update_user_password(username_or_email, new_password):
             email = str(ws.cell(row_index, 2).value or "").strip().casefold()
             if lookup in (fullname, email):
                 ws.cell(row=row_index, column=3, value=_hash_password(new_password))
-                wb.save(EXCEL_FILE)
+                wb.save(target_file)
                 return True
         return False
     finally:

@@ -54,7 +54,7 @@ if is_android():
         main()
 
 else:
-    from budgetwiseai.main import main
+    from main import main
     
     if __name__ == '__main__':
         main()

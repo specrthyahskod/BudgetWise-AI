@@ -7,7 +7,6 @@ import secrets
 import json
 import os
 import re
-import sys
 import smtplib
 from concurrent.futures import ThreadPoolExecutor
 import tempfile
@@ -174,44 +173,12 @@ def generate_idi_token(email: str) -> str:
 
 
 def update_excel_password(email_or_user: str, new_password: str) -> bool:
-    if not os.path.exists(USERS_XLSX_FILE):
-        return False
-        
     try:
-        wb = load_workbook(USERS_XLSX_FILE)
-        ws = wb["Users"] if "Users" in wb.sheetnames else wb.active
-        
-        if ws is None:
-            wb.close()
-            return False
-
-        user_found = False
-        max_row = ws.max_row or 0
-
-        for row in range(2, max_row + 1):
-            username_cell = ws.cell(row=row, column=1).value
-            email_cell = ws.cell(row=row, column=2).value
-
-            username_val = str(username_cell or "").strip()
-            email_val = str(email_cell or "").strip()
-            
-            if email_or_user.casefold() in [username_val.casefold(), email_val.casefold()]:
-                from utils.excel_manager import _hash_password
-                ws.cell(row=row, column=3, value=_hash_password(new_password))
-                user_found = True
-                break
-                
-        if user_found:
-            wb.save(USERS_XLSX_FILE)
-            wb.close()
-            return True
-
-        wb.close()
+        from utils.excel_manager import update_user_password
+        return update_user_password(email_or_user, new_password, filepath=USERS_XLSX_FILE)
     except Exception as e:
         print(f"Error updating Excel: {e}")
         return False
-        
-    return False
 
 
 def handle_socket_client(client_socket, address):

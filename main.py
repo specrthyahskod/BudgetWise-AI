@@ -234,19 +234,32 @@ class AffordabilityChatPanel(QWidget):
             return
 
         home = self.app.home_page
-        entries = list(getattr(home, "history_data", [])) + list(getattr(home, "transactions_data", []))
         current_entries = list(getattr(home, "transactions_data", []))
-        income = sum(float(item[4]) for item in current_entries if len(item) > 4 and item[2] == "Income")
-        expenses = sum(float(item[4]) for item in current_entries if len(item) > 4 and item[2] != "Income")
+        parsed_rows = []
+        income = 0.0
+        expenses = 0.0
+        for item in current_entries:
+            if len(item) <= 4:
+                continue
+            try:
+                amount = float(item[4])
+            except (TypeError, ValueError):
+                continue
+            if item[2] == "Income":
+                income += amount
+            else:
+                expenses += amount
+                try:
+                    parsed_date = datetime.strptime(str(item[0]), "%Y-%m-%d")
+                    parsed_rows.append({"date": parsed_date, "amount": amount})
+                except ValueError:
+                    continue
         current_balance = float(getattr(home, "total_budget", 0.0)) + income - expenses
 
         import pandas as pd
         from models.affordability_analyser import AffordabilityAnalytics
 
-        history = pd.DataFrame([
-            {"date": datetime.strptime(str(item[0]), "%Y-%m-%d"), "amount": float(item[4])}
-            for item in current_entries if len(item) > 4 and item[2] != "Income"
-        ], columns=["date", "amount"])
+        history = pd.DataFrame(parsed_rows, columns=["date", "amount"])
         item_name = re.sub(r"\$?\s*\d+(?:,\d{3})*(?:\.\d{1,2})?", "", query).strip(" ?.,")[:120] or "Purchase"
         report = AffordabilityAnalytics(current_balance=current_balance).evaluate(item_name, cost, history)
         color = "#10B981" if "AFFORDABLE" in report["verdict"] or "CAPITAL APPROVED" in report["verdict"] else ("#EF4444" if "INSUFFICIENT" in report["verdict"] else "#F59E0B")
@@ -483,10 +496,7 @@ def main():
     app = QApplication(sys.argv)
     
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".rcd"):
-        try:
-            from tools.rcd_complier import RCDViewerWindow
-        except ImportError:
-            from tools.rcd_complier import RCDViewerWindow
+        from tools.rcd_complier import RCDViewerWindow
         viewer = RCDViewerWindow(target_filepath=sys.argv[1])
         viewer.show()
         sys.exit(app.exec_())

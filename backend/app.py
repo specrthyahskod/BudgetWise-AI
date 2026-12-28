@@ -10,10 +10,7 @@ from models.fin_math_model import FinancialMathModel
 try:
     from models.ai_engine import StudentAIEngine
 except ImportError:
-    try:
-        from models.ai_engine import StudentAIEngine
-    except ImportError:
-        StudentAIEngine = None
+    StudentAIEngine = None
 
 app = FastAPI(
     title="BudgetWise-AI Cloud Engine",
