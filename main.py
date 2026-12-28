@@ -300,6 +300,20 @@ class BudgetWiseApp(QWidget):
         self.init_ui()
         self.setup_system_tray()
         self.start_update_check()
+        self.start_anonymous_ping()
+
+    def start_anonymous_ping(self):
+        if os.environ.get("BUDGETWISE_DISABLE_ANALYTICS") == "1":
+            return
+
+        def worker():
+            try:
+                from utils.analytics import send_anonymous_ping
+                send_anonymous_ping()
+            except Exception:
+                return
+
+        threading.Thread(target=worker, name="BudgetWiseAnalyticsPing", daemon=True).start()
 
     def setup_system_tray(self):
         if not QSystemTrayIcon.isSystemTrayAvailable():

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BudgetWise AI — Monthly Active Users</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: #070b14;
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.12) 0%, transparent 45%),
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+      color: #f8fafc; min-height: 100vh; padding: 40px 24px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; flex-wrap: wrap; gap: 12px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 800; font-size: 1.1rem; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .badge { font-size: 0.78rem; font-weight: 700; color: #34d399; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.35); padding: 5px 12px; border-radius: 999px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: rgba(13,20,36,0.9); border: 1px solid rgba(148,163,184,0.15); border-radius: 16px; padding: 22px; }
+    .kpi-label { color: #94a3b8; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-size: 2.2rem; font-weight: 800; margin-top: 6px; }
+    .sky { color: #38bdf8; }
+    .green { color: #34d399; }
+    .chart { display: flex; align-items: flex-end; gap: 10px; height: 260px; padding-top: 24px; }
+    .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 8px; }
+    .bar-num { font-size: 0.75rem; font-weight: 700; color: #cbd5e1; }
+    .bar { width: 100%; max-width: 48px; min-height: 4px; border-radius: 8px 8px 2px 2px; background: linear-gradient(180deg, #38bdf8, #10b981); transition: height 0.35s ease; }
+    .bar-lbl { font-size: 0.72rem; color: #64748b; }
+    .note { margin-top: 16px; color: #64748b; font-size: 0.8rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand"><img src="./logo.png" alt="BudgetWise AI" /><span>BudgetWise AI — Live Users</span></div>
+      <span class="badge">Anonymous • Aggregate Counts Only</span>
+    </div>
+    <div class="kpis">
+      <div class="card">
+        <div class="kpi-label">This Month (MAU)</div>
+        <div class="kpi-val sky" id="kpi-current">—</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Total Unique Installs</div>
+        <div class="kpi-val green" id="kpi-total">—</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Last 12 Months</div>
+      <div class="chart" id="chart"></div>
+      <div class="note" id="status-note">Loading live stats from /api/analytics/monthly…</div>
+    </div>
+  </div>
+  <script>
+    (async function () {
+      const note = document.getElementById('status-note');
+      try {
+        const res = await fetch('/api/analytics/monthly');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        document.getElementById('kpi-current').textContent = data.current_month_users ?? 0;
+        document.getElementById('kpi-total').textContent = data.total_unique_all_time ?? 0;
+        const months = data.months || [];
+        const maxVal = Math.max(1, ...months.map((m) => m.unique_users || 0));
+        const chart = document.getElementById('chart');
+        chart.innerHTML = '';
+        months.forEach((m) => {
+          const col = document.createElement('div');
+          col.className = 'bar-col';
+          const num = document.createElement('div');
+          num.className = 'bar-num';
+          num.textContent = m.unique_users;
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          bar.style.height = Math.max(4, Math.round((m.unique_users / maxVal) * 190)) + 'px';
+          const lbl = document.createElement('div');
+          lbl.className = 'bar-lbl';
+          lbl.textContent = m.month.slice(2);
+          col.append(num, bar, lbl);
+          chart.appendChild(col);
+        });
+        note.textContent = 'Counts anonymous hashed install IDs per month. Zero personal or financial data is collected.';
+      } catch (err) {
+        note.textContent = 'Start server.js (npm start) or deploy it to view live monthly active user counts.';
+      }
+    })();
+  </script>
+</body>
+</html>

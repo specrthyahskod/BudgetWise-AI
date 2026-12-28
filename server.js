@@ -28,6 +28,38 @@ const resetAttempts = new Map();
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 20;
 
+const ANALYTICS_FILE = process.env.ANALYTICS_FILE || path.join(__dirname, 'analytics_usage.json');
+
+function loadAnalytics() {
+  try {
+    if (!fs.existsSync(ANALYTICS_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(ANALYTICS_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveAnalytics(data) {
+  const tmpPath = `${ANALYTICS_FILE}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, ANALYTICS_FILE);
+}
+
+function currentMonthKey() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function recentMonthKeys(count = 12) {
+  const keys = [];
+  const now = new Date();
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    keys.push(d.toISOString().slice(0, 7));
+  }
+  return keys;
+}
+
 const REDEEM_USAGE_FILE = process.env.REDEEM_USAGE_FILE || path.join(__dirname, 'redeem_usage.json');
 const PROMO_CODES = {
   // SHA-256 of "NEW2027" — global cap of 500 unique redemptions.
@@ -195,6 +227,45 @@ app.use(express.static(path.join(__dirname, 'plans')));
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', timestamp: new Date().toISOString() });
+});
+
+app.post('/api/analytics/ping', limitResetAttempts, (req, res) => {
+  const { install_id: installId } = req.body || {};
+  if (typeof installId !== 'string' || installId.length < 8 || installId.length > 64) {
+    return res.status(400).json({ status: 'FAILED', message: 'Invalid install_id' });
+  }
+  const hashed = crypto.createHash('sha256').update(installId.trim()).digest('hex').slice(0, 32);
+  const month = currentMonthKey();
+  const data = loadAnalytics();
+  const list = Array.isArray(data[month]) ? data[month] : [];
+  if (!list.includes(hashed)) {
+    list.push(hashed);
+    data[month] = list;
+    try {
+      saveAnalytics(data);
+    } catch (err) {
+      return res.status(500).json({ status: 'ERROR', message: 'Could not save analytics.' });
+    }
+  }
+  return res.status(200).json({ status: 'OK', month });
+});
+
+app.get('/api/analytics/monthly', (req, res) => {
+  const data = loadAnalytics();
+  const keys = recentMonthKeys(12);
+  const allUnique = new Set();
+  for (const ids of Object.values(data)) {
+    if (Array.isArray(ids)) ids.forEach((id) => allUnique.add(id));
+  }
+  const months = keys.map((month) => ({
+    month,
+    unique_users: Array.isArray(data[month]) ? data[month].length : 0
+  }));
+  return res.status(200).json({
+    months,
+    current_month_users: months[months.length - 1]?.unique_users || 0,
+    total_unique_all_time: allUnique.size
+  });
 });
 
 app.get('/api/payments/config', (req, res) => {
