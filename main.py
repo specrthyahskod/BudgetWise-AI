@@ -7,7 +7,8 @@ from datetime import datetime
 
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame, QMessageBox, QProgressDialog
+    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame, QMessageBox,
+    QProgressDialog, QSystemTrayIcon, QMenu, QAction
 )
 from PyQt5.QtCore import Qt, pyqtSignal, QObject
 import webbrowser
@@ -287,6 +288,9 @@ class BudgetWiseApp(QWidget):
         self.reset_service_thread = None
         self._update_progress_dlg = None
         self._latest_update_info = None
+        self._force_quit = False
+        self._tray_notified_once = False
+        self.tray_icon = None
         self._update_signals = _UpdateSignals()
         self._update_signals.update_available.connect(self.prompt_update_available)
         self._update_signals.download_progress.connect(self._on_update_progress)
@@ -294,7 +298,65 @@ class BudgetWiseApp(QWidget):
         self._update_signals.download_failed.connect(self._on_update_failed)
         self.start_local_reset_service()
         self.init_ui()
+        self.setup_system_tray()
         self.start_update_check()
+
+    def setup_system_tray(self):
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        icon_path = get_resource_path(os.path.join("assets", "BudgetWise_AI_logo.ico"))
+        if not os.path.exists(icon_path):
+            icon_path = get_resource_path(os.path.join("assets", "BudgetWise_AI_logo.png"))
+
+        self.tray_icon = QSystemTrayIcon(QIcon(icon_path), self)
+        self.tray_icon.setToolTip("BudgetWise AI")
+
+        menu = QMenu()
+        open_action = QAction("Open BudgetWise AI", self)
+        open_action.triggered.connect(self.restore_from_tray)
+        update_action = QAction("Check for Updates", self)
+        update_action.triggered.connect(self.start_update_check)
+        quit_action = QAction("Quit BudgetWise AI", self)
+        quit_action.triggered.connect(self.quit_completely)
+
+        menu.addAction(open_action)
+        menu.addAction(update_action)
+        menu.addSeparator()
+        menu.addAction(quit_action)
+
+        self.tray_icon.setContextMenu(menu)
+        self.tray_icon.activated.connect(self._on_tray_activated)
+        self.tray_icon.show()
+
+    def _on_tray_activated(self, reason):
+        if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+            self.restore_from_tray()
+
+    def restore_from_tray(self):
+        self.showNormal()
+        self.activateWindow()
+        self.raise_()
+
+    def quit_completely(self):
+        self._force_quit = True
+        if self.tray_icon is not None:
+            self.tray_icon.hide()
+        QApplication.quit()
+
+    def closeEvent(self, event):
+        if not self._force_quit and self.tray_icon is not None and self.tray_icon.isVisible():
+            event.ignore()
+            self.hide()
+            if not self._tray_notified_once:
+                self._tray_notified_once = True
+                self.tray_icon.showMessage(
+                    "BudgetWise AI",
+                    "Still running in the background. Click the tray icon to reopen or right-click to quit.",
+                    QSystemTrayIcon.Information,
+                    3000,
+                )
+            return
+        super().closeEvent(event)
 
     def start_update_check(self):
         if os.environ.get("BUDGETWISE_DISABLE_UPDATE_CHECK") == "1":
@@ -634,6 +696,7 @@ class BudgetWiseApp(QWidget):
 
 def main():
     app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
     
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".rcd"):
         from tools.rcd_complier import RCDViewerWindow

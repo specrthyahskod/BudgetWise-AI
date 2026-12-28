@@ -1,10 +1,10 @@
 from PyQt5.QtWidgets import (
     QDialog, QStackedWidget, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QComboBox, QLineEdit, QDoubleSpinBox,
-    QSpinBox, QProgressBar, QFrame, QRadioButton, QButtonGroup
+    QLabel, QPushButton, QComboBox, QDoubleSpinBox, QSpinBox,
+    QProgressBar, QFrame, QGridLayout
 )
 from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QFont, QColor
+from PyQt5.QtGui import QFont
 from utils.currency_service import WORLD_COUNTRIES
 
 COUNTRY_METRIC_PRESETS = {
@@ -14,274 +14,426 @@ COUNTRY_METRIC_PRESETS = {
     "Canada 🇨🇦": {"wage": 17.30, "shift_hrs": 5.0, "visa_limit": 48, "currency": "CAD ($)", "rent_bench": 380.0},
     "New Zealand 🇳🇿": {"wage": 23.15, "shift_hrs": 5.0, "visa_limit": 40, "currency": "NZD ($)", "rent_bench": 280.0},
     "Germany 🇩🇪": {"wage": 12.82, "shift_hrs": 4.0, "visa_limit": 40, "currency": "EUR (€)", "rent_bench": 320.0},
-    "Ireland 🇮🇪": {"wage": 12.70, "shift_hrs": 4.0, "visa_limit": 40, "currency": "EUR (€)", "rent_bench": 340.0}
+    "Ireland 🇮🇪": {"wage": 12.70, "shift_hrs": 4.0, "visa_limit": 40, "currency": "EUR (€)", "rent_bench": 340.0},
 }
 
+STEP_TITLES = ("1 · Study", "2 · Work", "3 · Budget", "4 · Launch")
+
+
 class StudentOnboardingWizard(QDialog):
+    """Sleek 4-step student onboarding wizard (replaces the old 16-screen flow)."""
+
     def __init__(self, username, parent=None):
         super().__init__(parent)
         self.username = username
+        self.setWindowTitle("Welcome to BudgetWise AI")
         self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setFixedSize(620, 520)
+        self.setFixedSize(700, 560)
 
-        self.user_answers = {
-            "origin_country": "India 🇮🇳",
-            "study_destination": "Australia 🇦🇺",
-            "study_level": "Undergraduate",
-            "living_arrangement": "Shared Apartment",
-            "weekly_rent": 300.0,
-            "employment_type": "Casual / Part-Time",
-            "hourly_wage": 24.10,
-            "shift_hours": 6.0,
-            "visa_fortnight_limit": 48,
-            "transport_mode": "Public Transport",
-            "grocery_diet": "Standard Cook-at-Home",
-            "emergency_target": 500.0,
-            "initial_vault": 250.0,
-            "budget_alert_threshold": 80,
-            "ai_safespend_strictness": "Standard (EWMA Balanced)",
-            "primary_financial_goal": "Cover Tuition & Living"
-        }
-
+        self.user_answers = {}
+        self.step_pills = []
         self.init_ui()
 
     def init_ui(self):
         container = QFrame(self)
-        container.setGeometry(0, 0, 620, 520)
+        container.setGeometry(0, 0, 700, 560)
         container.setStyleSheet("""
-            QFrame {
-                background-color: #0F172A;
-                border: 2px solid #3B82F6;
-                border-radius: 16px;
+            QFrame#RootCard {
+                background-color: #0B1222;
+                border: 1px solid #293855;
+                border-radius: 20px;
             }
-            QLabel { color: #F8FAFC; border: none; }
-            QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox {
-                background-color: #1E293B;
+            QLabel { color: #F1F5F9; background: transparent; border: none; }
+            QLabel.FieldLabel {
+                color: #94A3B8;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+            }
+            QComboBox, QDoubleSpinBox, QSpinBox {
+                background-color: #111827;
+                color: #F8FAFC;
+                border: 1px solid #293855;
+                border-radius: 10px;
+                padding: 8px 12px;
+                font-size: 13px;
+                min-height: 22px;
+            }
+            QComboBox:hover, QDoubleSpinBox:hover, QSpinBox:hover {
+                border-color: #38BDF8;
+            }
+            QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus {
+                border-color: #38BDF8;
+            }
+            QComboBox::drop-down { border: none; width: 24px; }
+            QComboBox QAbstractItemView {
+                background-color: #111827;
                 color: #F8FAFC;
                 border: 1px solid #334155;
-                border-radius: 8px;
-                padding: 6px 12px;
-                font-size: 13px;
+                selection-background-color: #2563EB;
             }
-            QRadioButton { color: #CBD5E1; font-size: 13px; spacing: 8px; }
-            QRadioButton::indicator { width: 16px; height: 16px; }
         """)
+        container.setObjectName("RootCard")
 
         layout = QVBoxLayout(container)
-        layout.setContentsMargins(25, 20, 25, 20)
-        layout.setSpacing(15)
+        layout.setContentsMargins(32, 26, 32, 26)
+        layout.setSpacing(16)
 
-        # Header Bar
-        top_bar = QHBoxLayout()
-        self.lbl_step_counter = QLabel("Step 1 of 16")
-        self.lbl_step_counter.setFont(QFont("Segoe UI", 10, QFont.Bold))
-        self.lbl_step_counter.setStyleSheet("color: #60A5FA;")
+        # Header
+        top_row = QHBoxLayout()
+        brand_box = QVBoxLayout()
+        brand_box.setSpacing(2)
+        welcome = QLabel(f"Welcome, {self.username} 👋")
+        welcome.setFont(QFont("Segoe UI", 17, QFont.Bold))
+        sub = QLabel("Quick 30-second setup — you can change any of this later.")
+        sub.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        brand_box.addWidget(welcome)
+        brand_box.addWidget(sub)
+        top_row.addLayout(brand_box)
+        top_row.addStretch()
 
+        self.btn_skip = QPushButton("Use Defaults")
+        self.btn_skip.setFixedHeight(32)
+        self.btn_skip.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                color: #64748B;
+                border: 1px solid #1E293B;
+                border-radius: 8px;
+                padding: 0 12px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+            QPushButton:hover { color: #38BDF8; border-color: #38BDF8; }
+        """)
+        self.btn_skip.clicked.connect(self._finish_setup)
+        top_row.addWidget(self.btn_skip)
+        layout.addLayout(top_row)
+
+        # Step Pills
+        pills_row = QHBoxLayout()
+        pills_row.setSpacing(8)
+        for idx, text in enumerate(STEP_TITLES):
+            pill = QLabel(text)
+            pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            pill.setFixedHeight(30)
+            self.step_pills.append(pill)
+            pills_row.addWidget(pill, 1)
+        layout.addLayout(pills_row)
+
+        # Progress bar
         self.progress_bar = QProgressBar()
-        self.progress_bar.setRange(1, 16)
+        self.progress_bar.setRange(1, 4)
         self.progress_bar.setValue(1)
-        self.progress_bar.setFixedHeight(8)
+        self.progress_bar.setFixedHeight(6)
         self.progress_bar.setTextVisible(False)
         self.progress_bar.setStyleSheet("""
-            QProgressBar { background-color: #1E293B; border-radius: 4px; border: none; }
-            QProgressBar::chunk { background-color: #3B82F6; border-radius: 4px; }
+            QProgressBar { background-color: #1E293B; border-radius: 3px; border: none; }
+            QProgressBar::chunk {
+                background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #10B981);
+                border-radius: 3px;
+            }
         """)
+        layout.addWidget(self.progress_bar)
 
-        top_bar.addWidget(self.lbl_step_counter)
-        top_bar.addSpacing(10)
-        top_bar.addWidget(self.progress_bar, 1)
-        layout.addLayout(top_bar)
-
+        # Stacked content
         self.steps_stack = QStackedWidget()
-        self.create_all_16_steps()
+        self._build_steps()
         layout.addWidget(self.steps_stack, 1)
 
-        nav_layout = QHBoxLayout()
+        # Navigation buttons
+        nav = QHBoxLayout()
         self.btn_back = QPushButton("← Back")
-        self.btn_back.setFixedHeight(38)
-        self.btn_back.setStyleSheet("background-color: #1E293B; color: #94A3B8; font-weight: bold; border-radius: 8px; border: 1px solid #334155;")
+        self.btn_back.setFixedHeight(40)
+        self.btn_back.setMinimumWidth(110)
+        self.btn_back.setStyleSheet("""
+            QPushButton {
+                background-color: #111827;
+                color: #94A3B8;
+                font-weight: 700;
+                border-radius: 10px;
+                border: 1px solid #293855;
+            }
+            QPushButton:hover:enabled { color: #F8FAFC; border-color: #475569; }
+            QPushButton:disabled { opacity: 0.4; }
+        """)
         self.btn_back.clicked.connect(self.prev_step)
         self.btn_back.setEnabled(False)
 
-        self.btn_next = QPushButton("Next →")
-        self.btn_next.setFixedHeight(38)
-        self.btn_next.setStyleSheet("background-color: #2563EB; color: white; font-weight: bold; border-radius: 8px; border: none;")
+        self.btn_next = QPushButton("Continue →")
+        self.btn_next.setFixedHeight(40)
+        self.btn_next.setMinimumWidth(170)
+        self.btn_next.setStyleSheet("""
+            QPushButton {
+                background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #0EA5E9);
+                color: #FFFFFF;
+                font-weight: 700;
+                border-radius: 10px;
+                border: none;
+                padding: 0 20px;
+            }
+            QPushButton:hover {
+                background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3B82F6,stop:1 #38BDF8);
+            }
+        """)
         self.btn_next.clicked.connect(self.next_step)
 
-        nav_layout.addWidget(self.btn_back)
-        nav_layout.addStretch()
-        nav_layout.addWidget(self.btn_next)
-        layout.addLayout(nav_layout)
+        nav.addWidget(self.btn_back)
+        nav.addStretch()
+        nav.addWidget(self.btn_next)
+        layout.addLayout(nav)
 
-    def create_page(self, title_text, desc_text):
+        self._update_step_chrome(0)
+
+    def _make_card_page(self, heading: str, subtitle: str):
         page = QWidget()
-        lyt = QVBoxLayout(page)
-        lyt.setContentsMargins(10, 10, 10, 10)
-        lyt.setSpacing(12)
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 6, 0, 0)
+        outer.setSpacing(14)
 
-        t_lbl = QLabel(title_text)
-        t_lbl.setFont(QFont("Segoe UI", 15, QFont.Bold))
-        t_lbl.setStyleSheet("color: #F8FAFC;")
+        h = QLabel(heading)
+        h.setFont(QFont("Segoe UI", 14, QFont.Bold))
+        s = QLabel(subtitle)
+        s.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        s.setWordWrap(True)
 
-        d_lbl = QLabel(desc_text)
-        d_lbl.setFont(QFont("Segoe UI", 10))
-        d_lbl.setStyleSheet("color: #94A3B8;")
-        d_lbl.setWordWrap(True)
+        card = QFrame()
+        card.setStyleSheet(
+            "QFrame { background-color: #0F172A; border: 1px solid #1E293B; border-radius: 14px; }"
+        )
+        grid = QGridLayout(card)
+        grid.setContentsMargins(20, 18, 20, 18)
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(14)
 
-        lyt.addWidget(t_lbl)
-        lyt.addWidget(d_lbl)
-        lyt.addSpacing(5)
-        return page, lyt
+        outer.addWidget(h)
+        outer.addWidget(s)
+        outer.addWidget(card)
+        outer.addStretch()
+        return page, grid
 
-    def create_all_16_steps(self):
-        # Step 1: Study Destination 
-        p1, l1 = self.create_page("🌍 Where are you studying?", "Select your target country to fetch student minimum wages, visa caps, and living indexes.")
+    def _field_label(self, text: str) -> QLabel:
+        lbl = QLabel(text.upper())
+        lbl.setProperty("class", "FieldLabel")
+        lbl.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        lbl.setStyleSheet("color: #64748B; letter-spacing: 0.5px;")
+        return lbl
+
+    def _build_steps(self):
+        # Step 1: Study Profile
+        p1, g1 = self._make_card_page(
+            "🌍  Where & what are you studying?",
+            "Picking your destination automatically pre-fills minimum wage, visa hours, and rent presets.",
+        )
         self.combo_dest = QComboBox()
         self.combo_dest.addItems(list(COUNTRY_METRIC_PRESETS.keys()) + ["Other International Destination 🌐"])
         self.combo_dest.currentTextChanged.connect(self.on_destination_selected)
-        l1.addWidget(self.combo_dest)
-        l1.addStretch()
-        self.steps_stack.addWidget(p1)
 
-        # Step 2: Origin Country 
-        p2, l2 = self.create_page("🛫 Home / Origin Country", "Select your origin for customized real-time currency conversions.")
         self.combo_origin = QComboBox()
         country_keys = [f"{c} {f}" for c, (f, _, _, _) in WORLD_COUNTRIES.items()]
         self.combo_origin.addItems(country_keys)
-        self.combo_origin.setCurrentText("India 🇮🇳")
-        l2.addWidget(self.combo_origin)
-        l2.addStretch()
-        self.steps_stack.addWidget(p2)
+        if "India 🇮🇳" in country_keys:
+            self.combo_origin.setCurrentText("India 🇮🇳")
 
-        # Step 3: Academic Degree Level
-        p3, l3 = self.create_page("🎓 Current Degree Level", "Your study profile helps calibrate expense patterns.")
         self.combo_degree = QComboBox()
-        self.combo_degree.addItems(["Undergraduate / Bachelor's", "Postgraduate / Master's", "Doctorate / PhD", "Vocational / TAFE / Diploma", "High School / Foundation"])
-        l3.addWidget(self.combo_degree)
-        l3.addStretch()
-        self.steps_stack.addWidget(p3)
+        self.combo_degree.addItems([
+            "Undergraduate / Bachelor's",
+            "Postgraduate / Master's",
+            "Doctorate / PhD",
+            "Vocational / TAFE / Diploma",
+            "High School / Foundation",
+        ])
 
-        # Step 4: Hourly Wage Configuration (Auto-set by destination)
-        p4, l4 = self.create_page("💵 Base Hourly Wage", "Auto-calculated based on destination national minimum student wage standards.")
+        self.combo_living = QComboBox()
+        self.combo_living.addItems([
+            "Shared Student Apartment",
+            "Private Studio / Flat",
+            "On-Campus Dormitory",
+            "Homestay / Family",
+            "Sublet / Temporary",
+        ])
+
+        g1.addWidget(self._field_label("Study Destination"), 0, 0)
+        g1.addWidget(self._field_label("Home / Origin Country"), 0, 1)
+        g1.addWidget(self.combo_dest, 1, 0)
+        g1.addWidget(self.combo_origin, 1, 1)
+        g1.addWidget(self._field_label("Degree Level"), 2, 0)
+        g1.addWidget(self._field_label("Living Arrangement"), 2, 1)
+        g1.addWidget(self.combo_degree, 3, 0)
+        g1.addWidget(self.combo_living, 3, 1)
+        self.steps_stack.addWidget(p1)
+
+        # Step 2: Work & Visa Baseline
+        p2, g2 = self._make_card_page(
+            "💼  Work shifts & visa reference",
+            "Used to estimate your accrued fortnightly budget and keep an eye on your work hours.",
+        )
         self.spin_wage = QDoubleSpinBox()
         self.spin_wage.setRange(5.0, 150.0)
         self.spin_wage.setValue(24.10)
         self.spin_wage.setPrefix("$ ")
         self.spin_wage.setSuffix(" / hr")
-        l4.addWidget(self.spin_wage)
-        l4.addStretch()
-        self.steps_stack.addWidget(p4)
 
-        # Step 5: Average Shift Hours
-        p5, l5 = self.create_page("⏱️ Shift Duration", "Standard duration of one worked shift on your job.")
         self.spin_shift = QDoubleSpinBox()
         self.spin_shift.setRange(1.0, 12.0)
         self.spin_shift.setValue(6.0)
-        self.spin_shift.setSuffix(" hours / shift")
-        l5.addWidget(self.spin_shift)
-        l5.addStretch()
-        self.steps_stack.addWidget(p5)
+        self.spin_shift.setSuffix(" hrs / shift")
 
-        # Step 6: Visa Fortnight Work Limits
-        p6, l6 = self.create_page("📜 Visa Work Limitation Cap", "Maximum allowed work hours per fortnight during study terms.")
         self.spin_visa = QSpinBox()
         self.spin_visa.setRange(0, 80)
         self.spin_visa.setValue(48)
-        self.spin_visa.setSuffix(" hours / fortnight")
-        l6.addWidget(self.spin_visa)
-        l6.addStretch()
-        self.steps_stack.addWidget(p6)
+        self.spin_visa.setSuffix(" hrs / fortnight")
 
-        # Step 7: Accommodation Style
-        p7, l7 = self.create_page("🏠 Accommodation Type", "Where are you currently residing?")
-        self.combo_living = QComboBox()
-        self.combo_living.addItems(["Shared Student Apartment", "Private Studio / Flat", "On-Campus Dormitory", "Homestay / Family", "Sublet / Temporary"])
-        l7.addWidget(self.combo_living)
-        l7.addStretch()
-        self.steps_stack.addWidget(p7)
+        self.combo_transit = QComboBox()
+        self.combo_transit.addItems([
+            "Public Transit (Concession Bus/Train)",
+            "Walking / Cycling",
+            "Personal Car / Motorbike",
+            "Rideshare / Uber",
+        ])
 
-        # Step 8: Weekly Rent / Housing Cost
-        p8, l8 = self.create_page("💳 Weekly Rent & Utilities", "Estimated housing allocation per week.")
+        g2.addWidget(self._field_label("Hourly Wage"), 0, 0)
+        g2.addWidget(self._field_label("Typical Shift Length"), 0, 1)
+        g2.addWidget(self.spin_wage, 1, 0)
+        g2.addWidget(self.spin_shift, 1, 1)
+        g2.addWidget(self._field_label("Visa Work-Hour Reference"), 2, 0)
+        g2.addWidget(self._field_label("Primary Commute"), 2, 1)
+        g2.addWidget(self.spin_visa, 3, 0)
+        g2.addWidget(self.combo_transit, 3, 1)
+        self.steps_stack.addWidget(p2)
+
+        # Step 3: Budget, Vault & Alerts
+        p3, g3 = self._make_card_page(
+            "🛡️  Savings vault & spending alerts",
+            "Set a starting safety buffer and choose how early BudgetWise AI warns you.",
+        )
         self.spin_rent = QDoubleSpinBox()
         self.spin_rent.setRange(0.0, 2000.0)
         self.spin_rent.setValue(300.0)
         self.spin_rent.setPrefix("$ ")
         self.spin_rent.setSuffix(" / wk")
-        l8.addWidget(self.spin_rent)
-        l8.addStretch()
-        self.steps_stack.addWidget(p8)
 
-        # Step 9: Daily Commute / Transit Method
-        p9, l9 = self.create_page("🚆 Commute & Transit", "Primary method of travel to university and workplace.")
-        self.combo_transit = QComboBox()
-        self.combo_transit.addItems(["Public Transit (Concession Bus/Train)", "Walking / Cycling", "Personal Car / Motorbike", "Rideshare / Uber"])
-        l9.addWidget(self.combo_transit)
-        l9.addStretch()
-        self.steps_stack.addWidget(p9)
-
-        # Step 10: Grocery & Meal Budgeting Style
-        p10, l10 = self.create_page("🛒 Meal & Grocery Habits", "How do you plan your food expenses?")
-        self.combo_meals = QComboBox()
-        self.combo_meals.addItems(["Budget Home-Cooking (Aldi / Coles specials)", "Balanced Cooking & Weekly Dining Out", "Frequent Takeout / Campus Cafes", "Meal Plan Provided"])
-        l10.addWidget(self.combo_meals)
-        l10.addStretch()
-        self.steps_stack.addWidget(p10)
-
-        # Step 11: Emergency Vault Starting Capital
-        p11, l11 = self.create_page("🛡️ Starting Emergency Vault", "Initial reserve funds to isolate in your emergency vault.")
         self.spin_vault_init = QDoubleSpinBox()
         self.spin_vault_init.setRange(0.0, 10000.0)
         self.spin_vault_init.setValue(300.0)
         self.spin_vault_init.setPrefix("$ ")
-        l11.addWidget(self.spin_vault_init)
-        l11.addStretch()
-        self.steps_stack.addWidget(p11)
 
-        # Step 12: Emergency Vault Target Goal
-        p12, l12 = self.create_page("🎯 Emergency Target Reserve", "Minimum target balance before unrestricted non-emergency withdrawals unlock.")
         self.spin_vault_target = QDoubleSpinBox()
         self.spin_vault_target.setRange(100.0, 20000.0)
         self.spin_vault_target.setValue(500.0)
         self.spin_vault_target.setPrefix("$ ")
-        l12.addWidget(self.spin_vault_target)
-        l12.addStretch()
-        self.steps_stack.addWidget(p12)
 
-        # Step 13: AI SafeSpend Sensitivity Linker
-        p13, l13 = self.create_page("🤖 AI SafeSpend Sensitivity", "Tune the EWMA pace monitor for predictive expense warnings.")
-        self.combo_ai_strict = QComboBox()
-        self.combo_ai_strict.addItems(["Strict (EWMA Alpha 0.50 - High Vigilance)", "Standard (EWMA Alpha 0.35 - Balanced)", "Relaxed (EWMA Alpha 0.20 - Flexible)"])
-        self.combo_ai_strict.setCurrentIndex(1)
-        l13.addWidget(self.combo_ai_strict)
-        l13.addStretch()
-        self.steps_stack.addWidget(p13)
-
-        # Step 14: Fortnight Budget Burn Alert Trigger
-        p14, l14 = self.create_page("⚠️ Budget Alert Threshold", "Trigger UI warnings when spending exceeds this percentage of total fortnight budget.")
         self.spin_burn_alert = QSpinBox()
         self.spin_burn_alert.setRange(50, 95)
         self.spin_burn_alert.setValue(80)
-        self.spin_burn_alert.setSuffix("% of Total Budget")
-        l14.addWidget(self.spin_burn_alert)
-        l14.addStretch()
-        self.steps_stack.addWidget(p14)
+        self.spin_burn_alert.setSuffix("% of budget")
 
-        # Step 15: Primary Financial Objective
-        p15, l15 = self.create_page("🎯 Primary Financial Goal", "What is your main financial priority this semester?")
+        self.combo_meals = QComboBox()
+        self.combo_meals.addItems([
+            "Budget Home-Cooking (Aldi / Coles specials)",
+            "Balanced Cooking & Weekly Dining Out",
+            "Frequent Takeout / Campus Cafes",
+            "Meal Plan Provided",
+        ])
+
+        self.combo_ai_strict = QComboBox()
+        self.combo_ai_strict.addItems([
+            "Strict (EWMA Alpha 0.50 - High Vigilance)",
+            "Standard (EWMA Alpha 0.35 - Balanced)",
+            "Relaxed (EWMA Alpha 0.20 - Flexible)",
+        ])
+        self.combo_ai_strict.setCurrentIndex(1)
+
+        g3.addWidget(self._field_label("Estimated Weekly Rent"), 0, 0)
+        g3.addWidget(self._field_label("Starting Emergency Vault"), 0, 1)
+        g3.addWidget(self.spin_rent, 1, 0)
+        g3.addWidget(self.spin_vault_init, 1, 1)
+        g3.addWidget(self._field_label("Emergency Target"), 2, 0)
+        g3.addWidget(self._field_label("Spending Alert Threshold"), 2, 1)
+        g3.addWidget(self.spin_vault_target, 3, 0)
+        g3.addWidget(self.spin_burn_alert, 3, 1)
+        g3.addWidget(self._field_label("Meal Style"), 4, 0)
+        g3.addWidget(self._field_label("SafeSpend Sensitivity"), 4, 1)
+        g3.addWidget(self.combo_meals, 5, 0)
+        g3.addWidget(self.combo_ai_strict, 5, 1)
+        self.steps_stack.addWidget(p3)
+
+        # Step 4: Goal & Ready Summary
+        p4, g4 = self._make_card_page(
+            "🚀  You're all set!",
+            "Pick your main goal for this semester and review your starting setup.",
+        )
         self.combo_goal = QComboBox()
-        self.combo_goal.addItems(["Build Emergency Savings Buffer", "Pay Upcoming Semester Tuition", "Cover Living Expenses Independently", "Travel & Holiday Fund"])
-        l15.addWidget(self.combo_goal)
-        l15.addStretch()
-        self.steps_stack.addWidget(p15)
+        self.combo_goal.addItems([
+            "Build Emergency Savings Buffer",
+            "Pay Upcoming Semester Tuition",
+            "Cover Living Expenses Independently",
+            "Travel & Holiday Fund",
+        ])
+        g4.addWidget(self._field_label("Primary Financial Goal"), 0, 0, 1, 2)
+        g4.addWidget(self.combo_goal, 1, 0, 1, 2)
 
-        # Step 16: Automated App Setup Confirmation
-        p16, l16 = self.create_page("🚀 Ready to Launch BudgetWise AI!", "Click Finish to apply these parameters, initialize your emergency vault, and customize your workspace.")
-        self.lbl_summary = QLabel()
-        self.lbl_summary.setStyleSheet("color: #4ADE80; font-size: 13px; font-weight: bold;")
-        l16.addWidget(self.lbl_summary)
-        l16.addStretch()
-        self.steps_stack.addWidget(p16)
+        self.lbl_summary = QLabel("")
+        self.lbl_summary.setWordWrap(True)
+        self.lbl_summary.setStyleSheet(
+            "background-color: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.35);"
+            "border-radius: 10px; padding: 14px; color: #D1FAE5; font-size: 13px; line-height: 1.6;"
+        )
+        g4.addWidget(self.lbl_summary, 2, 0, 1, 2)
+        self.steps_stack.addWidget(p4)
+
+    def _update_step_chrome(self, idx: int):
+        self.progress_bar.setValue(idx + 1)
+        for i, pill in enumerate(self.step_pills):
+            if i == idx:
+                pill.setStyleSheet(
+                    "background-color: rgba(56, 189, 248, 0.16); color: #38BDF8;"
+                    "border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 15px;"
+                    "font-size: 11px; font-weight: 700;"
+                )
+            elif i < idx:
+                pill.setStyleSheet(
+                    "background-color: rgba(16, 185, 129, 0.12); color: #34D399;"
+                    "border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 15px;"
+                    "font-size: 11px; font-weight: 700;"
+                )
+            else:
+                pill.setStyleSheet(
+                    "background-color: #111827; color: #64748B;"
+                    "border: 1px solid #1E293B; border-radius: 15px;"
+                    "font-size: 11px; font-weight: 600;"
+                )
+
+        self.btn_back.setEnabled(idx > 0)
+        if idx == 3:
+            self.lbl_summary.setText(
+                f"✓  Studying in <b>{self.combo_dest.currentText()}</b> (home: {self.combo_origin.currentText()})<br>"
+                f"✓  Wage: <b>${self.spin_wage.value():.2f}/hr</b> · {self.spin_shift.value():.1f}h/shift · {self.spin_visa.value()}h/14d ref<br>"
+                f"✓  Emergency Vault: <b>${self.spin_vault_init.value():,.2f}</b> (target ${self.spin_vault_target.value():,.2f})<br>"
+                f"✓  Budget Alert: <b>{self.spin_burn_alert.value()}%</b>"
+            )
+            self.btn_next.setText("Launch BudgetWise AI ✨")
+            self.btn_next.setStyleSheet("""
+                QPushButton {
+                    background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #059669,stop:1 #10B981);
+                    color: #FFFFFF; font-weight: 700; border-radius: 10px; border: none; padding: 0 22px;
+                }
+                QPushButton:hover {
+                    background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #10B981,stop:1 #34D399);
+                }
+            """)
+        else:
+            self.btn_next.setText("Continue →")
+            self.btn_next.setStyleSheet("""
+                QPushButton {
+                    background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #0EA5E9);
+                    color: #FFFFFF; font-weight: 700; border-radius: 10px; border: none; padding: 0 20px;
+                }
+                QPushButton:hover {
+                    background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3B82F6,stop:1 #38BDF8);
+                }
+            """)
 
     def on_destination_selected(self, dest):
         if dest in COUNTRY_METRIC_PRESETS:
@@ -292,37 +444,22 @@ class StudentOnboardingWizard(QDialog):
             self.spin_rent.setValue(preset["rent_bench"])
 
     def next_step(self):
-        curr_idx = self.steps_stack.currentIndex()
-        if curr_idx < 15:
-            if curr_idx == 14:
-                self.lbl_summary.setText(
-                    f"✓ Studying in: {self.combo_dest.currentText()}\n"
-                    f"✓ Base Hourly Wage: ${self.spin_wage.value():.2f}/hr\n"
-                    f"✓ Fortnight Visa Cap: {self.spin_visa.value()} Hours\n"
-                    f"✓ Emergency Vault Starting Capital: ${self.spin_vault_init.value():.2f}\n"
-                    f"✓ Primary Target: {self.combo_goal.currentText()}"
-                )
-                self.btn_next.setText("Finish & Configure App ✨")
-                self.btn_next.setStyleSheet("background-color: #16A34A; color: white; font-weight: bold; border-radius: 8px; border: none;")
-
-            self.steps_stack.setCurrentIndex(curr_idx + 1)
-            self.progress_bar.setValue(curr_idx + 2)
-            self.lbl_step_counter.setText(f"Step {curr_idx + 2} of 16")
-            self.btn_back.setEnabled(True)
+        curr = self.steps_stack.currentIndex()
+        if curr < 3:
+            self.steps_stack.setCurrentIndex(curr + 1)
+            self._update_step_chrome(curr + 1)
         else:
-            self.collect_and_save()
-            self.accept()
+            self._finish_setup()
 
     def prev_step(self):
-        curr_idx = self.steps_stack.currentIndex()
-        if curr_idx > 0:
-            self.steps_stack.setCurrentIndex(curr_idx - 1)
-            self.progress_bar.setValue(curr_idx)
-            self.lbl_step_counter.setText(f"Step {curr_idx} of 16")
-            self.btn_next.setText("Next →")
-            self.btn_next.setStyleSheet("background-color: #2563EB; color: white; font-weight: bold; border-radius: 8px; border: none;")
-            if curr_idx - 1 == 0:
-                self.btn_back.setEnabled(False)
+        curr = self.steps_stack.currentIndex()
+        if curr > 0:
+            self.steps_stack.setCurrentIndex(curr - 1)
+            self._update_step_chrome(curr - 1)
+
+    def _finish_setup(self):
+        self.collect_and_save()
+        self.accept()
 
     def collect_and_save(self):
         self.user_answers = {
@@ -341,7 +478,7 @@ class StudentOnboardingWizard(QDialog):
             "ai_safespend_strictness": self.combo_ai_strict.currentText(),
             "budget_alert_threshold": self.spin_burn_alert.value(),
             "primary_financial_goal": self.combo_goal.currentText(),
-            "onboarding_completed": True
+            "onboarding_completed": True,
         }
 
     def get_configured_profile(self):
