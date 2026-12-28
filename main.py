@@ -7,7 +7,7 @@ from datetime import datetime
 
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame, QMessageBox
+    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame, QMessageBox, QProgressDialog
 )
 from PyQt5.QtCore import Qt, pyqtSignal, QObject
 import webbrowser
@@ -275,6 +275,9 @@ class AffordabilityChatPanel(QWidget):
 
 class _UpdateSignals(QObject):
     update_available = pyqtSignal(dict)
+    download_progress = pyqtSignal(int)
+    download_finished = pyqtSignal(str)
+    download_failed = pyqtSignal(str)
 
 
 class BudgetWiseApp(QWidget):
@@ -282,8 +285,13 @@ class BudgetWiseApp(QWidget):
         super().__init__()
         self.afford_btn = None
         self.reset_service_thread = None
+        self._update_progress_dlg = None
+        self._latest_update_info = None
         self._update_signals = _UpdateSignals()
         self._update_signals.update_available.connect(self.prompt_update_available)
+        self._update_signals.download_progress.connect(self._on_update_progress)
+        self._update_signals.download_finished.connect(self._on_update_ready)
+        self._update_signals.download_failed.connect(self._on_update_failed)
         self.start_local_reset_service()
         self.init_ui()
         self.start_update_check()
@@ -304,12 +312,89 @@ class BudgetWiseApp(QWidget):
         threading.Thread(target=worker, name="BudgetWiseUpdateCheck", daemon=True).start()
 
     def prompt_update_available(self, info: dict):
+        self._latest_update_info = info
         latest = info.get("latest_version", "")
         url = info.get("release_url", "https://github.com/specrthyahskod/BudgetWise-AI/releases/latest")
-        reply = QMessageBox.information(
+        can_auto_install = bool(
+            getattr(sys, "frozen", False)
+            and info.get("installer_url")
+            and info.get("checksum_url")
+        )
+
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Update Available")
+        msg.setIcon(QMessageBox.Information)
+        if can_auto_install:
+            msg.setText(f"BudgetWise AI v{latest} is available.")
+            msg.setInformativeText("Install automatically now? The update is SHA-256 verified before running.")
+            install_btn = msg.addButton("Install Update", QMessageBox.AcceptRole)
+            view_btn = msg.addButton("View Release", QMessageBox.ActionRole)
+            msg.addButton("Later", QMessageBox.RejectRole)
+            msg.exec_()
+            clicked = msg.clickedButton()
+            if clicked == install_btn:
+                self._start_auto_update(info)
+            elif clicked == view_btn:
+                webbrowser.open(url)
+        else:
+            msg.setText(f"BudgetWise AI v{latest} is available.")
+            msg.setInformativeText("Would you like to open the release page?")
+            open_btn = msg.addButton("Open Release", QMessageBox.AcceptRole)
+            msg.addButton("Later", QMessageBox.RejectRole)
+            msg.exec_()
+            if msg.clickedButton() == open_btn:
+                webbrowser.open(url)
+
+    def _start_auto_update(self, info: dict):
+        self._update_progress_dlg = QProgressDialog(
+            "Downloading & verifying update…", None, 0, 100, self
+        )
+        self._update_progress_dlg.setWindowTitle("BudgetWise AI Updater")
+        self._update_progress_dlg.setWindowModality(Qt.WindowModal)
+        self._update_progress_dlg.setAutoClose(False)
+        self._update_progress_dlg.setMinimumDuration(0)
+        self._update_progress_dlg.setValue(0)
+        self._update_progress_dlg.show()
+
+        def download_worker():
+            try:
+                from utils.updater import download_and_verify_update
+                path = download_and_verify_update(
+                    info,
+                    progress_callback=lambda pct: self._update_signals.download_progress.emit(pct),
+                )
+                self._update_signals.download_finished.emit(path)
+            except Exception as exc:
+                self._update_signals.download_failed.emit(str(exc))
+
+        threading.Thread(target=download_worker, name="BudgetWiseUpdateDownload", daemon=True).start()
+
+    def _on_update_progress(self, pct: int):
+        if self._update_progress_dlg is not None:
+            self._update_progress_dlg.setValue(pct)
+
+    def _on_update_ready(self, installer_path: str):
+        if self._update_progress_dlg is not None:
+            self._update_progress_dlg.close()
+            self._update_progress_dlg = None
+        try:
+            from utils.updater import launch_silent_installer
+            launch_silent_installer(installer_path)
+            QApplication.quit()
+        except Exception as exc:
+            self._on_update_failed(f"Could not launch updater: {exc}")
+
+    def _on_update_failed(self, error_text: str):
+        if self._update_progress_dlg is not None:
+            self._update_progress_dlg.close()
+            self._update_progress_dlg = None
+        url = (self._latest_update_info or {}).get(
+            "release_url", "https://github.com/specrthyahskod/BudgetWise-AI/releases/latest"
+        )
+        reply = QMessageBox.warning(
             self,
-            "Update Available",
-            f"BudgetWise AI v{latest} is available.\n\nWould you like to open the download page?",
+            "Auto-Update Failed",
+            f"{error_text}\n\nOpen the GitHub Releases page instead?",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.Yes,
         )

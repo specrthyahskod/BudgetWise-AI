@@ -62,18 +62,13 @@ DIALOG_STYLE = """
 """
 
 
+DEFAULT_PLANS_URL = "https://budgetwiseai.site.je/plans"
+
+
 def resolve_plans_url() -> str:
-    """Return configured web checkout URL, or fall back to local plans/index.html."""
+    """Return configured web checkout URL, defaulting to budgetwiseai.site.je/plans."""
     configured = os.environ.get("BUDGETWISE_PLANS_URL", "").strip()
-    if configured:
-        return configured
-
-    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    local_plans = base_dir / "plans" / "index.html"
-    if local_plans.exists():
-        return local_plans.resolve().as_uri()
-
-    return "https://github.com/specrthyahskod/BudgetWise-AI/tree/main/plans"
+    return configured or DEFAULT_PLANS_URL
 
 
 def resolve_payment_api_base() -> str:
