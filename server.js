@@ -250,7 +250,28 @@ app.post('/api/analytics/ping', limitResetAttempts, (req, res) => {
   return res.status(200).json({ status: 'OK', month });
 });
 
-app.get('/api/analytics/monthly', (req, res) => {
+function requireAnalyticsAdmin(req, res, next) {
+  const expectedKey = process.env.ANALYTICS_ADMIN_KEY || '';
+  if (!expectedKey || expectedKey.length < 16) {
+    return res.status(503).json({ error: 'Private analytics dashboard is not configured (set ANALYTICS_ADMIN_KEY).' });
+  }
+  const authHeader = String(req.headers.authorization || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const provided = String(req.headers['x-admin-key'] || bearer || '').trim();
+  const a = Buffer.from(crypto.createHash('sha256').update(provided, 'utf8').digest('hex'), 'hex');
+  const b = Buffer.from(crypto.createHash('sha256').update(expectedKey, 'utf8').digest('hex'), 'hex');
+  if (!provided || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  return next();
+}
+
+app.get('/admin/analytics', (req, res) => {
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  return res.sendFile(path.join(__dirname, 'private', 'analytics.html'));
+});
+
+app.get('/api/analytics/monthly', requireAnalyticsAdmin, (req, res) => {
   const data = loadAnalytics();
   const keys = recentMonthKeys(12);
   const allUnique = new Set();
