@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BudgetWise AI — Upgrade &amp; Pricing</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #0d1424;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hover: rgba(56, 189, 248, 0.4);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --subtle: #64748b;
+      --sky: #38bdf8;
+      --blue: #2563eb;
+      --emerald: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 15% 12%, rgba(37, 99, 235, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 86% 78%, rgba(16, 185, 129, 0.11) 0%, transparent 45%),
+        linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    .nav {
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 11, 20, 0.8);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 70px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); font-weight: 800; font-size: 1.05rem; letter-spacing: -0.02em; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.9rem; font-weight: 600; transition: color 0.18s ease; }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 44px; padding: 0 20px; border-radius: 10px;
+      font-family: inherit; font-size: 0.92rem; font-weight: 700;
+      text-decoration: none; border: 1px solid transparent; cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 55%, #10b981 100%);
+      color: #fff; box-shadow: 0 10px 26px -10px rgba(56, 189, 248, 0.55);
+    }
+    .btn-primary:hover:not(:disabled) { box-shadow: 0 14px 32px -10px rgba(56, 189, 248, 0.72); }
+    .btn-secondary { background: #131c31; color: var(--text); border-color: rgba(148, 163, 184, 0.22); }
+    .btn-secondary:hover:not(:disabled) { background: #1b2742; border-color: var(--sky); }
+    .btn-full { width: 100%; }
+    .hero { text-align: center; padding: 68px 0 36px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
+      border-radius: 999px; background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.28); color: var(--sky);
+      font-size: 0.78rem; font-weight: 700; letter-spacing: 0.03em; margin-bottom: 22px;
+    }
+    .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+    .hero h1 { font-size: clamp(2.1rem, 4.4vw, 3.4rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.12; max-width: 760px; margin: 0 auto 18px; }
+    .gradient-text { background: linear-gradient(135deg, #38bdf8 0%, #2dd4bf 55%, #10b981 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .hero p { font-size: 1.05rem; color: var(--muted); max-width: 600px; margin: 0 auto 28px; }
+    .email-box { max-width: 440px; margin: 0 auto 8px; text-align: left; }
+    .email-box label { display: block; font-size: 0.76rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .email-box input {
+      width: 100%; height: 44px; padding: 0 14px; border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(13, 20, 36, 0.9);
+      color: var(--text); font-family: inherit; font-size: 0.92rem; outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .email-box input:focus { border-color: var(--sky); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
+    .billing-toggle { display: inline-flex; align-items: center; padding: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; gap: 4px; margin-top: 18px; }
+    .toggle-btn { border: none; background: transparent; color: var(--muted); font-family: inherit; font-weight: 700; font-size: 0.86rem; padding: 9px 16px; border-radius: 9px; cursor: pointer; transition: all 0.2s ease; }
+    .toggle-btn.active { background: #1e293b; color: var(--text); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28); }
+    .save-badge { margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: rgba(16, 185, 129, 0.16); color: #34d399; font-size: 0.72rem; font-weight: 700; }
+    .status-banner { display: none; align-items: center; justify-content: center; gap: 10px; max-width: 720px; margin: 22px auto 0; padding: 12px 16px; border-radius: 12px; font-size: 0.86rem; font-weight: 600; text-align: center; }
+    .status-banner.info { display: flex; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .status-banner.error { display: flex; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; }
+    .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; padding: 36px 0 60px; }
+    .plan-card {
+      position: relative; display: flex; flex-direction: column;
+      background: rgba(13, 20, 36, 0.88); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 20px; padding: 30px 26px;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .plan-card:hover { transform: translateY(-4px); border-color: var(--border-hover); box-shadow: 0 22px 44px -24px rgba(0, 0, 0, 0.75); }
+    .plan-card.featured {
+      background: linear-gradient(180deg, rgba(17, 28, 49, 0.96) 0%, rgba(13, 20, 36, 0.98) 100%);
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 20px 55px -26px rgba(56, 189, 248, 0.35);
+    }
+    .popular-tag {
+      position: absolute; top: -12px; right: 22px; padding: 4px 12px; border-radius: 999px;
+      background: linear-gradient(135deg, #2563eb, #10b981); color: #fff;
+      font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .plan-name { font-size: 1.15rem; font-weight: 800; margin-bottom: 6px; }
+    .plan-desc { color: var(--muted); font-size: 0.88rem; min-height: 42px; margin-bottom: 22px; }
+    .price-row { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+    .price-amount { font-size: 2.55rem; font-weight: 800; letter-spacing: -0.04em; }
+    .price-period { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+    .price-note { color: var(--subtle); font-size: 0.78rem; margin-bottom: 22px; min-height: 18px; }
+    .features { list-style: none; display: flex; flex-direction: column; gap: 11px; margin: 24px 0 0; padding-top: 22px; border-top: 1px solid var(--border); font-size: 0.88rem; color: #cbd5e1; }
+    .features li { display: flex; align-items: flex-start; gap: 10px; }
+    .check { color: var(--emerald); font-weight: 900; flex-shrink: 0; }
+    .trust-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 26px; border-radius: 18px; background: rgba(13, 20, 36, 0.85); border: 1px solid var(--border); margin-bottom: 64px; }
+    .trust-item { display: flex; gap: 12px; align-items: flex-start; }
+    .trust-icon { width: 36px; height: 36px; border-radius: 10px; background: rgba(56, 189, 248, 0.12); color: var(--sky); display: flex; align-items: center; justify-content: center; font-size: 1rem; flex-shrink: 0; }
+    .trust-item h3 { font-size: 0.92rem; font-weight: 700; margin-bottom: 2px; }
+    .trust-item p { font-size: 0.82rem; color: var(--muted); }
+    .faq { max-width: 780px; margin: 0 auto 80px; }
+    .faq h2 { text-align: center; font-size: 1.7rem; font-weight: 800; margin-bottom: 24px; letter-spacing: -0.02em; }
+    .faq details { background: rgba(13, 20, 36, 0.85); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; }
+    .faq summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; list-style: none; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq p { color: var(--muted); font-size: 0.88rem; margin-top: 10px; }
+    footer { border-top: 1px solid var(--border); padding: 28px 0; text-align: center; color: var(--subtle); font-size: 0.82rem; }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--sky); }
+    @media (max-width: 900px) {
+      .pricing-grid, .trust-strip { grid-template-columns: 1fr; }
+      .nav-links a:not(.btn) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="./index.html" class="brand">
+        <img src="./logo.png" alt="BudgetWise AI" />
+        <span>BudgetWise AI</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/specrthyahskod/BudgetWise-AI" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/specrthyahskod/BudgetWise-AI/releases/latest" target="_blank" rel="noopener" class="btn btn-secondary" style="height:36px;padding:0 14px;font-size:0.82rem;">Download App</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">
+        <span class="pill-dot"></span>
+        Student-Friendly Pricing · Powered by Stripe
+      </div>
+      <h1>Simple plans for <span class="gradient-text">smarter student budgets</span></h1>
+      <p>
+        Use the core desktop budgeting app free forever. Upgrade when you want priority cloud AI, automatic updates, and direct support for ongoing development.
+      </p>
+
+      <div class="email-box">
+        <label for="customer-email">Receipt Email (optional)</label>
+        <input id="customer-email" type="email" placeholder="you@university.edu" autocomplete="email" maxlength="254" />
+      </div>
+
+      <div>
+        <div class="pill" style="background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:#34d399;margin-bottom:0;margin-top:16px;">
+          Simple Annual &amp; One-Time Pricing · No Monthly Traps
+        </div>
+      </div>
+
+      <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
+    </section>
+
+    <section id="pricing" class="pricing-grid">
+      <article class="plan-card">
+        <div class="plan-name">Free Student</div>
+        <p class="plan-desc">Everything you need to track a fortnightly budget locally.</p>
+        <div class="price-row">
+          <span class="price-amount">$0</span>
+          <span class="price-period">USD / forever</span>
+        </div>
+        <div class="price-note">No card required</div>
+        <a href="https://github.com/specrthyahskod/BudgetWise-AI/releases/latest" target="_blank" rel="noopener" class="btn btn-secondary btn-full">Download Free</a>
+        <ul class="features">
+          <li><span class="check">✓</span> Desktop app with Try Demo mode</li>
+          <li><span class="check">✓</span> Finola local affordability checks</li>
+          <li><span class="check">✓</span> 14-day OLS spending forecast</li>
+          <li><span class="check">✓</span> Currency &amp; work-hour reference tools</li>
+          <li><span class="check">✓</span> Local .rcd weekly archive exports</li>
+        </ul>
+      </article>
+
+      <article class="plan-card featured">
+        <div class="popular-tag">Most Popular</div>
+        <div class="plan-name">Premium Student</div>
+        <p class="plan-desc">For students who want faster cloud features and priority support.</p>
+        <div class="price-row">
+          <span class="price-amount" id="pro-price">$1.99</span>
+          <span class="price-period" id="pro-period">USD / year</span>
+        </div>
+        <div class="price-note" id="pro-note">Just ~$0.17/month · cancel anytime</div>
+        <button type="button" id="btn-pro" class="btn btn-primary btn-full" data-plan="pro_yearly">Upgrade — $1.99 / year →</button>
+        <ul class="features">
+          <li><span class="check">✓</span> Everything in Free Student</li>
+          <li><span class="check">✓</span> Daily Safe-Spend simulator</li>
+          <li><span class="check">✓</span> Subscription &amp; recurring leak radar</li>
+          <li><span class="check">✓</span> Savings Goal planner (shifts needed)</li>
+          <li><span class="check">✓</span> Category breakdown &amp; 1-click CSV export</li>
+        </ul>
+      </article>
+
+      <article class="plan-card">
+        <div class="plan-name">Lifetime Supporter</div>
+        <p class="plan-desc">One-time $5 payment to back the project and keep Premium perks forever.</p>
+        <div class="price-row">
+          <span class="price-amount">$5</span>
+          <span class="price-period">USD once</span>
+        </div>
+        <div class="price-note">No recurring billing</div>
+        <button type="button" id="btn-lifetime" class="btn btn-secondary btn-full" data-plan="lifetime">Get Lifetime — $5</button>
+        <ul class="features">
+          <li><span class="check">✓</span> All Premium Student perks included</li>
+          <li><span class="check">✓</span> One-time payment, lifetime updates</li>
+          <li><span class="check">✓</span> Supporter credit in project notes</li>
+          <li><span class="check">✓</span> Direct input on upcoming roadmap</li>
+        </ul>
+      </article>
+    </section>
+
+    <section style="text-align:center;margin:0 auto 54px;max-width:700px;padding:28px 24px;border-radius:18px;background:rgba(13,20,36,0.85);border:1px solid rgba(245,158,11,0.3);">
+      <h2 style="font-size:1.3rem;font-weight:800;margin-bottom:8px;">Prefer a quick one-off tip? ☕</h2>
+      <p style="color:#94a3b8;font-size:0.92rem;margin-bottom:18px;">You can also support ongoing open-source student development directly on Buy Me a Coffee.</p>
+      <a href="https://buymeacoffee.com/lunarlord74" target="_blank" rel="noopener noreferrer" class="btn" style="background:#FFDD00;color:#090e1a;font-weight:800;padding:0 24px;">☕ Buy Me a Coffee</a>
+    </section>
+
+    <section class="trust-strip">
+      <div class="trust-item">
+        <div class="trust-icon">🔒</div>
+        <div>
+          <h3>Stripe-Hosted Security</h3>
+          <p>Card details are handled exclusively by Stripe Checkout. BudgetWise AI never touches your card number.</p>
+        </div>
+      </div>
+      <div class="trust-item">
+        <div class="trust-icon">↺</div>
+        <div>
+          <h3>Cancel Anytime</h3>
+          <p>No lock-in or hidden fees. Switch plans or cancel your subscription directly from your receipt link.</p>
+        </div>
+      </div>
+      <div class="trust-item">
+        <div class="trust-icon">🎓</div>
+        <div>
+          <h3>Built for Students</h3>
+          <p>Honest pricing in USD with transparent estimates and active open-source development.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="faq">
+      <h2>Frequently Asked Questions</h2>
+      <details open>
+        <summary>How does checkout work?</summary>
+        <p>When you click Upgrade, our server creates a secure Stripe Checkout session using server-verified price IDs and redirects you straight to Stripe to pay by card, Apple Pay, or Google Pay.</p>
+      </details>
+      <details>
+        <summary>Is the desktop app still free?</summary>
+        <p>Yes. Every core budgeting, forecasting, tax reference, and demo feature remains free on GitHub Releases.</p>
+      </details>
+      <details>
+        <summary>Can I get a receipt or cancel my subscription?</summary>
+        <p>Yes—Stripe automatically emails a receipt after every payment. Subscriptions can be canceled anytime with no penalty.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      © 2026 BudgetWise AI · Payments secured by Stripe ·
+      <a href="https://buymeacoffee.com/lunarlord74" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a> ·
+      <a href="https://github.com/specrthyahskod/BudgetWise-AI/issues/new/choose" target="_blank" rel="noopener">Support &amp; Feedback</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const banner = document.getElementById('status-banner');
+      const btnPro = document.getElementById('btn-pro');
+      const btnLifetime = document.getElementById('btn-lifetime');
+      const emailInput = document.getElementById('customer-email');
+      const isFileProtocol = window.location.protocol === 'file:';
+
+      let paymentsConfigured = false;
+
+      function showBanner(type, message) {
+        banner.className = 'status-banner ' + type;
+        banner.textContent = message;
+      }
+
+      function clearBanner() {
+        banner.className = 'status-banner';
+        banner.textContent = '';
+      }
+
+      async function loadConfig() {
+        if (isFileProtocol) {
+          showBanner('info', 'Preview mode: run "npm start" and open http://localhost:5000 to connect live Stripe Checkout.');
+          return;
+        }
+        try {
+          const res = await fetch('/api/payments/config');
+          if (!res.ok) return;
+          const cfg = await res.json();
+          paymentsConfigured = Boolean(cfg.configured);
+          if (!paymentsConfigured) {
+            showBanner('info', 'Stripe checkout is in setup mode. Add STRIPE_SECRET_KEY and Price IDs in .env to accept live payments.');
+          }
+        } catch (err) {
+          // Leave UI interactive; server reports status on checkout click.
+        }
+      }
+
+      async function startCheckout(button) {
+        if (isFileProtocol) {
+          showBanner('info', 'Start the server ("npm start") and open http://localhost:5000 to launch Stripe Checkout.');
+          return;
+        }
+        const plan = button.dataset.plan;
+        const customerEmail = (emailInput.value || '').trim();
+        if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+          showBanner('error', 'Please enter a valid receipt email address or leave it blank.');
+          emailInput.focus();
+          return;
+        }
+        const originalText = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Redirecting to Stripe…';
+        if (paymentsConfigured) clearBanner();
+        try {
+          const res = await fetch('/api/create-checkout-session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ plan, customer_email: customerEmail || undefined })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.url) {
+            showBanner(res.status === 503 ? 'info' : 'error', data.message || 'Unable to start checkout right now.');
+            return;
+          }
+          window.location.href = data.url;
+        } catch (err) {
+          showBanner('error', 'Network error contacting payment server.');
+        } finally {
+          button.disabled = false;
+          button.textContent = originalText;
+        }
+      }
+
+      btnPro.addEventListener('click', () => startCheckout(btnPro));
+      btnLifetime.addEventListener('click', () => startCheckout(btnLifetime));
+      loadConfig();
+    })();
+  </script>
+</body>
+</html>

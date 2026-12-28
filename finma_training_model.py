@@ -80,6 +80,7 @@ def generate_financial_dataset():
 
 
 def train_and_save_model():
+    random.seed(42)
     descriptions, labels = generate_financial_dataset()
 
     X_train, X_test, y_train, y_test = train_test_split(
@@ -101,7 +102,7 @@ def train_and_save_model():
     acc = accuracy_score(y_test, y_pred) * 100
 
     print(f"Dataset Size: {len(descriptions)}")
-    print(f"Training Accuracy: {acc:.2f}%")
+    print(f"Test Accuracy: {acc:.2f}%")
     print("\nClassification Report:\n")
     print(classification_report(y_test, y_pred, zero_division=0))
 

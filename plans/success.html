@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payment Confirmed — BudgetWise AI</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: #070b14;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14) 0%, transparent 45%),
+        linear-gradient(rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+      background-size: 100% 100%, 48px 48px, 48px 48px;
+      color: #f8fafc; min-height: 100vh;
+    }
+    .nav { background: rgba(7, 11, 20, 0.8); border-bottom: 1px solid rgba(148, 163, 184, 0.14); padding: 0 24px; }
+    .nav-inner { max-width: 1120px; margin: 0 auto; height: 70px; display: flex; align-items: center; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; color: #f8fafc; text-decoration: none; font-weight: 800; }
+    .brand img { width: 34px; height: 34px; border-radius: 9px; }
+    .wrap { min-height: calc(100vh - 70px); display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+    .card { width: 100%; max-width: 520px; background: #0d1424; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 22px; padding: 42px 34px; text-align: center; box-shadow: 0 28px 60px -30px rgba(0,0,0,0.8); }
+    .badge { width: 64px; height: 64px; border-radius: 18px; margin: 0 auto 20px; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; }
+    h1 { font-size: 1.65rem; font-weight: 800; margin-bottom: 10px; }
+    p { color: #94a3b8; font-size: 0.94rem; margin-bottom: 24px; line-height: 1.55; }
+    .receipt { background: #070b14; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 12px; padding: 14px 16px; text-align: left; font-size: 0.86rem; margin-bottom: 24px; display: none; flex-direction: column; gap: 8px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; }
+    .row span:first-child { color: #64748b; }
+    .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border-radius: 10px; font-weight: 700; font-size: 0.92rem; text-decoration: none; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #10b981); color: #fff; }
+    .btn-secondary { background: #131c31; color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.22); }
+  </style>
+</head>
+<body>
+  <header class="nav"><div class="nav-inner"><a href="./index.html" class="brand"><img src="./logo.png" alt="BudgetWise AI" /><span>BudgetWise AI</span></a></div></header>
+  <main class="wrap">
+    <div class="card">
+      <div class="badge">✓</div>
+      <h1>Payment confirmed</h1>
+      <p>Thank you for supporting BudgetWise AI! Stripe is sending a receipt to your email.</p>
+      <div class="receipt" id="receipt-box">
+        <div class="row"><span>Plan</span><strong id="r-plan">—</strong></div>
+        <div class="row"><span>Status</span><strong id="r-status" style="color:#34d399;">—</strong></div>
+        <div class="row"><span>Amount</span><strong id="r-amount">—</strong></div>
+        <div class="row"><span>Email</span><strong id="r-email">—</strong></div>
+        <div class="row" style="flex-direction:column;gap:6px;margin-top:6px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">
+          <span>Activation Code (paste into app → Upgrade Plan)</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <code id="r-session" style="flex:1;font-size:0.75rem;color:#38bdf8;word-break:break-all;background:#0d1424;padding:6px 8px;border-radius:6px;">—</code>
+            <button type="button" id="btn-copy" style="background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 10px;font-weight:700;cursor:pointer;">Copy</button>
+          </div>
+        </div>
+      </div>
+      <div class="actions">
+        <a href="https://github.com/specrthyahskod/BudgetWise-AI/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">Download Latest App</a>
+        <a href="./index.html" class="btn btn-secondary">Back to Pricing</a>
+      </div>
+    </div>
+  </main>
+  <script>
+    (async function () {
+      if (window.location.protocol === 'file:') return;
+      const sessionId = new URLSearchParams(window.location.search).get('session_id');
+      if (!sessionId) return;
+      try {
+        const res = await fetch('/api/checkout-session/' + encodeURIComponent(sessionId));
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('receipt-box').style.display = 'flex';
+        document.getElementById('r-plan').textContent = data.plan || 'BudgetWise AI';
+        document.getElementById('r-status').textContent = (data.payment_status || 'paid').toUpperCase();
+        if (typeof data.amount_total === 'number' && data.currency) {
+          document.getElementById('r-amount').textContent = (data.amount_total / 100).toFixed(2) + ' ' + data.currency.toUpperCase();
+        }
+        document.getElementById('r-email').textContent = data.customer_email || 'Sent by Stripe';
+        document.getElementById('r-session').textContent = sessionId;
+        document.getElementById('btn-copy').addEventListener('click', async () => {
+          await navigator.clipboard.writeText(sessionId);
+          document.getElementById('btn-copy').textContent = 'Copied!';
+        });
+      } catch (err) {}
+    })();
+  </script>
+</body>
+</html>

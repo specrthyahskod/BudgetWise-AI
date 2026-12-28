@@ -23,6 +23,8 @@ class FinancialMathModel:
 
         days = np.arange(1, current_day + 1, dtype=float)
         cumulative_expenses = np.cumsum(daily_expenses)
+        if current_day == 1:
+            return float(cumulative_expenses[0]), 0.0
         X = np.column_stack((days, np.ones(current_day)))
 
         try:
@@ -71,12 +73,17 @@ class FinancialMathModel:
                     daily_expenses_dict=daily_expenses_dict
                 )
 
+                is_solvent = forecast["is_solvent"]
                 return {
                     "use_case": "Case 1: Solvent / Disciplined Flow",
-                    "status": "APPROVED",
-                    "should_warn": False,
+                    "status": "APPROVED" if is_solvent else "WARNING",
+                    "should_warn": not is_solvent,
                     "forecast": forecast,
-                    "message": f"✅ Transaction Approved! Safe Daily Limit: ${forecast['safe_daily_limit']:.2f}/day"
+                    "message": (
+                        f"✅ Transaction Approved! Safe Daily Limit: ${forecast['safe_daily_limit']:.2f}/day"
+                        if is_solvent
+                        else f"⚠️ Projected Deficit: ${forecast['projected_deficit']:.2f}. Safe Daily Limit: ${forecast['safe_daily_limit']:.2f}/day"
+                    )
                 }
 
             case 2:

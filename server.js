@@ -19,11 +19,52 @@ app.use((req, res, next) => {
 const allowedOrigins = [
   'https://budgetwiseai-staff-intranet.netlify.app',
   'http://localhost:3000',
+  'http://localhost:5000',
   'http://localhost:5173'
 ];
 const resetAttempts = new Map();
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 20;
+
+const STRIPE_PLAN_CONFIG = {
+  pro_yearly: {
+    label: 'Premium Student (Yearly — $1.99/yr)',
+    mode: 'subscription',
+    priceEnv: 'STRIPE_PRICE_PRO_YEARLY'
+  },
+  lifetime: {
+    label: 'Lifetime Supporter ($5.00 once)',
+    mode: 'payment',
+    priceEnv: 'STRIPE_PRICE_LIFETIME'
+  }
+};
+
+function getStripeClient() {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) return null;
+  try {
+    const Stripe = require('stripe');
+    return new Stripe(secretKey);
+  } catch (err) {
+    return null;
+  }
+}
+
+function getConfiguredPlans() {
+  const configured = {};
+  for (const [key, cfg] of Object.entries(STRIPE_PLAN_CONFIG)) {
+    configured[key] = Boolean(process.env[cfg.priceEnv]);
+  }
+  return configured;
+}
+
+function getPublicBaseUrl(req) {
+  const configured = (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+  if (configured) return configured;
+  const host = req.get('host') || `localhost:${PORT}`;
+  const proto = req.protocol === 'https' ? 'https' : 'http';
+  return `${proto}://${host}`;
+}
 
 function validateResetPayload(token, newPassword) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) return 'Invalid reset request';
@@ -68,13 +109,122 @@ app.use(cors({
   credentials: false
 }));
 
+// Stripe webhook must receive the untouched raw JSON body for signature verification.
+app.post('/api/webhook/stripe', express.raw({ type: 'application/json', limit: '256kb' }), (req, res) => {
+  const stripe = getStripeClient();
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!stripe || !webhookSecret) {
+    return res.status(503).json({ error: 'Stripe webhook is not configured.' });
+  }
+  const signature = req.headers['stripe-signature'];
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.body, signature, webhookSecret);
+  } catch (err) {
+    return res.status(400).json({ error: 'Invalid Stripe webhook signature.' });
+  }
+
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const session = event.data.object;
+      console.log(`[Stripe] Checkout completed: session=${session.id} plan=${session.metadata?.plan || 'unknown'}`);
+      break;
+    }
+    case 'customer.subscription.deleted': {
+      const sub = event.data.object;
+      console.log(`[Stripe] Subscription canceled: id=${sub.id}`);
+      break;
+    }
+    case 'invoice.payment_failed': {
+      const invoice = event.data.object;
+      console.log(`[Stripe] Payment failed: invoice=${invoice.id}`);
+      break;
+    }
+    default:
+      break;
+  }
+
+  return res.status(200).json({ received: true });
+});
+
 app.use(express.json({ limit: '16kb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 }));
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'plans')));
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/payments/config', (req, res) => {
+  const plans = getConfiguredPlans();
+  const hasAnyPlan = Object.values(plans).some(Boolean);
+  const configured = Boolean(getStripeClient()) && hasAnyPlan;
+  res.status(200).json({ configured, plans });
+});
+
+app.post('/api/create-checkout-session', async (req, res) => {
+  const { plan, customer_email: customerEmail } = req.body || {};
+  const planCfg = STRIPE_PLAN_CONFIG[plan];
+  if (!planCfg) {
+    return res.status(400).json({ message: 'Invalid plan selected.' });
+  }
+  if (customerEmail !== undefined) {
+    if (typeof customerEmail !== 'string' || customerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      return res.status(400).json({ message: 'Please provide a valid email address.' });
+    }
+  }
+
+  const stripe = getStripeClient();
+  const priceId = process.env[planCfg.priceEnv];
+  if (!stripe || !priceId) {
+    return res.status(503).json({
+      message: 'Stripe is not configured yet. Install the stripe package and set STRIPE_SECRET_KEY + Price IDs in .env.'
+    });
+  }
+
+  try {
+    const baseUrl = getPublicBaseUrl(req);
+    const sessionParams = {
+      mode: planCfg.mode,
+      line_items: [{ price: priceId, quantity: 1 }],
+      allow_promotion_codes: true,
+      metadata: { plan, plan_label: planCfg.label },
+      success_url: `${baseUrl}/success.html?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl}/cancel.html`
+    };
+    if (customerEmail) {
+      sessionParams.customer_email = customerEmail;
+    }
+    const session = await stripe.checkout.sessions.create(sessionParams);
+    return res.status(200).json({ url: session.url, id: session.id });
+  } catch (err) {
+    console.error('[Stripe] Checkout session error:', err.message);
+    return res.status(502).json({ message: 'Could not create Stripe Checkout session.' });
+  }
+});
+
+app.get('/api/checkout-session/:id', async (req, res) => {
+  const sessionId = String(req.params.id || '');
+  if (!/^cs_(test|live)_[A-Za-z0-9_]+$/.test(sessionId)) {
+    return res.status(400).json({ message: 'Invalid checkout session ID.' });
+  }
+  const stripe = getStripeClient();
+  if (!stripe) {
+    return res.status(503).json({ message: 'Stripe is not configured.' });
+  }
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    return res.status(200).json({
+      plan: session.metadata?.plan_label || 'BudgetWise AI',
+      payment_status: session.payment_status,
+      amount_total: session.amount_total,
+      currency: session.currency,
+      customer_email: session.customer_details?.email || session.customer_email || null
+    });
+  } catch (err) {
+    return res.status(404).json({ message: 'Checkout session not found.' });
+  }
 });
 
 // Relay endpoint: Connects Netlify Intranet requests to the Python Socket IDI Server on Port 9999
@@ -137,7 +287,7 @@ app.use('/api/{*splat}', (req, res) => {
 });
 
 app.get('{*splat}', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'), (err) => {
+  res.sendFile(path.join(__dirname, 'plans', 'index.html'), (err) => {
     if (err) {
       res.status(404).send('Resource not found');
     }

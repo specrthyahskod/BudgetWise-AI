@@ -1,6 +1,7 @@
 import os
 import json
 import base64
+import mimetypes
 import urllib.request
 from PyQt5.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
@@ -47,7 +48,7 @@ class AIRoutineAnalyzer(QThread):
                             {"text": prompt_text},
                             {
                                 "inline_data": {
-                                    "mime_type": "image/jpeg",
+                                    "mime_type": mimetypes.guess_type(self.image_path)[0] or "image/jpeg",
                                     "data": b64_image
                                 }
                             }
@@ -292,7 +293,11 @@ class StudyShiftMatrixDialog(QDialog):
 
             spin_cr = QSpinBox()
             spin_cr.setRange(1, 24)
-            spin_cr.setValue(int(unit.get("credits", 6)))
+            try:
+                credits_val = max(1, min(24, int(unit.get("credits", 6))))
+            except (TypeError, ValueError):
+                credits_val = 6
+            spin_cr.setValue(credits_val)
             self.table.setCellWidget(row, 2, spin_cr)
             self.credit_spins.append(spin_cr)
 

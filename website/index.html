@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BudgetWise AI — Intelligent Student Finance &amp; Compliance Core</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050811;
+      --surface: #0b1120;
+      --card-bg: rgba(13, 20, 36, 0.72);
+      --card-border: rgba(148, 163, 184, 0.14);
+      --card-border-hover: rgba(56, 189, 248, 0.42);
+      --primary: #2563eb;
+      --accent: #38bdf8;
+      --emerald: #10b981;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-subtle: #64748b;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 70% 45% at 50% -10%, rgba(37, 99, 235, 0.18), transparent 65%),
+        radial-gradient(ellipse 50% 40% at 88% 35%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(ellipse 45% 40% at 10% 78%, rgba(56, 189, 248, 0.08), transparent 60%),
+        linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 56px 56px, 56px 56px;
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.65;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Navigation */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(5, 8, 17, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--card-border);
+      padding: 0 24px;
+    }
+
+    .nav-container {
+      max-width: 1160px;
+      margin: 0 auto;
+      height: 70px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .brand {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+    }
+
+    .brand span {
+      background: linear-gradient(135deg, #38bdf8, #10b981);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .nav-right { display: flex; gap: 20px; align-items: center; }
+    .nav-links { display: flex; gap: 24px; align-items: center; }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: color 0.18s ease;
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    .social-icons {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding-left: 16px;
+      border-left: 1px solid var(--card-border);
+    }
+
+    .social-btn {
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--card-border);
+      transition: all 0.2s ease;
+    }
+
+    .social-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.1);
+      transform: translateY(-1px);
+    }
+
+    .social-btn svg { width: 15px; height: 15px; fill: currentColor; }
+
+    /* Hero */
+    .hero {
+      max-width: 920px;
+      margin: 92px auto 64px;
+      padding: 0 24px;
+      text-align: center;
+    }
+
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      color: #bae6fd;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      margin-bottom: 26px;
+    }
+
+    .badge-pulse {
+      width: 7px;
+      height: 7px;
+      background: var(--emerald);
+      border-radius: 50%;
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    h1 {
+      font-size: clamp(2.45rem, 5.4vw, 3.9rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.035em;
+      margin-bottom: 22px;
+    }
+
+    h1 span {
+      background: linear-gradient(135deg, #38bdf8 0%, #2dd4bf 52%, #10b981 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      max-width: 650px;
+      margin: 0 auto 38px;
+      line-height: 1.65;
+    }
+
+    .cta-group { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+    .btn {
+      padding: 13px 26px;
+      border-radius: 11px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 55%, #10b981 100%);
+      color: #fff;
+      box-shadow: 0 12px 28px -10px rgba(56, 189, 248, 0.5);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 34px -10px rgba(56, 189, 248, 0.68);
+    }
+
+    .btn-secondary {
+      background: rgba(13, 20, 36, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: var(--text);
+      backdrop-filter: blur(10px);
+    }
+
+    .btn-secondary:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(20, 30, 52, 0.95);
+      transform: translateY(-2px);
+    }
+
+    /* Sections */
+    section {
+      max-width: 1120px;
+      margin: 96px auto;
+      padding: 0 24px;
+    }
+
+    .section-eyebrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      margin-bottom: 10px;
+      display: inline-block;
+    }
+
+    .section-header { text-align: center; margin-bottom: 48px; }
+
+    .section-header h2 {
+      font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+      font-weight: 800;
+      margin-bottom: 12px;
+      letter-spacing: -0.025em;
+    }
+
+    .section-header p {
+      color: var(--text-muted);
+      font-size: 1rem;
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    /* Feature Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 28px;
+      transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+      backdrop-filter: blur(12px);
+    }
+
+    .card:hover {
+      border-color: var(--card-border-hover);
+      transform: translateY(-3px);
+      box-shadow: 0 18px 36px -22px rgba(0, 0, 0, 0.85);
+    }
+
+    .card-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      margin-bottom: 18px;
+    }
+
+    .card h3 { font-size: 1.12rem; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.01em; }
+    .card p { color: var(--text-muted); font-size: 0.92rem; line-height: 1.62; }
+
+    /* Mechanics Breakdown */
+    .mechanics-section {
+      margin-top: 44px;
+      background: linear-gradient(180deg, rgba(13, 20, 36, 0.72) 0%, rgba(8, 12, 24, 0.88) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 38px 32px;
+      backdrop-filter: blur(14px);
+    }
+
+    .mechanics-title { font-size: 1.38rem; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.02em; }
+    .mechanics-subtitle { font-size: 0.94rem; color: var(--text-muted); margin-bottom: 26px; }
+
+    .mechanics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 18px;
+    }
+
+    .sub-card {
+      background: rgba(5, 8, 17, 0.72);
+      border: 1px solid var(--card-border);
+      border-top: 2px solid rgba(56, 189, 248, 0.45);
+      border-radius: 14px;
+      padding: 24px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .sub-card:hover {
+      border-color: var(--card-border-hover);
+      transform: translateY(-2px);
+    }
+
+    .logic-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.1);
+      color: var(--accent);
+      display: inline-block;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .sub-card h5 { font-size: 1.02rem; font-weight: 700; margin-bottom: 8px; color: #fff; }
+    .sub-card p { font-size: 0.89rem; color: var(--text-muted); line-height: 1.62; }
+
+    .sub-card code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+      background: rgba(56, 189, 248, 0.08);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #7dd3fc;
+    }
+
+    /* Developer Profile */
+    .dev-profile-container {
+      background: linear-gradient(180deg, rgba(13, 20, 36, 0.82) 0%, rgba(8, 12, 24, 0.92) 100%);
+      border: 1px solid var(--card-border);
+      border-radius: 22px;
+      padding: 42px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 40px;
+      align-items: start;
+      backdrop-filter: blur(16px);
+    }
+
+    .dev-bio h3 { font-size: 1.7rem; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.02em; }
+    .dev-role { font-size: 0.9rem; font-weight: 600; color: var(--accent); margin-bottom: 18px; display: block; }
+    .dev-bio p { color: var(--text-muted); font-size: 0.95rem; line-height: 1.68; margin-bottom: 14px; }
+    .dev-bio strong { color: #e2e8f0; }
+
+    .tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+
+    .tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      background: rgba(255, 255, 255, 0.03);
+      color: #cbd5e1;
+      padding: 5px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--card-border);
+    }
+
+    .projects-container { display: flex; flex-direction: column; gap: 14px; }
+
+    .project-card {
+      background: rgba(5, 8, 17, 0.74);
+      border: 1px solid var(--card-border);
+      border-radius: 13px;
+      padding: 18px 20px;
+      transition: all 0.2s ease;
+    }
+
+    .project-card:hover {
+      border-color: var(--card-border-hover);
+      transform: translateY(-2px);
+    }
+
+    .project-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .project-title a {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .project-title a:hover { text-decoration: underline; }
+    .project-desc { font-size: 0.87rem; color: var(--text-muted); line-height: 1.55; }
+
+    /* Support Banner */
+    .donate-banner {
+      max-width: 860px;
+      margin: 40px auto 96px;
+      padding: 44px 32px;
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(13, 20, 36, 0.86) 0%, rgba(8, 14, 28, 0.92) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      text-align: center;
+      backdrop-filter: blur(12px);
+    }
+
+    .donate-banner h3 { font-size: 1.55rem; font-weight: 800; margin-bottom: 10px; letter-spacing: -0.02em; }
+    .donate-banner p { color: var(--text-muted); margin-bottom: 24px; max-width: 580px; margin-left: auto; margin-right: auto; font-size: 0.95rem; }
+    .bmc-container { display: flex; justify-content: center; align-items: center; min-height: 52px; margin-top: 10px; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--card-border);
+      padding: 36px 24px;
+      text-align: center;
+      color: var(--text-subtle);
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      background: rgba(5, 8, 17, 0.85);
+    }
+
+    .footer-links { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
+    .footer-links a { color: var(--text-muted); text-decoration: none; font-size: 0.84rem; transition: color 0.18s; }
+    .footer-links a:hover { color: var(--accent); }
+
+    @media (max-width: 850px) {
+      .dev-profile-container { grid-template-columns: 1fr; padding: 28px; }
+      .nav-links { display: none; }
+      .social-icons { border-left: none; padding-left: 0; }
+      .mechanics-section { padding: 26px 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav>
+    <div class="nav-container">
+      <a href="#" class="brand">
+        <img src="./logo.png" alt="BudgetWise AI Logo" />
+        BudgetWise <span>AI</span>
+      </a>
+
+      <div class="nav-right">
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#developer">Developer</a>
+          <a href="../plans/index.html">Plans</a>
+          <a href="https://budgetwiseai.site.je/api/" target="_blank" rel="noopener noreferrer">API &amp; SDK Docs</a>
+          <a href="#support">Support</a>
+        </div>
+
+        <div class="social-icons">
+          <a href="https://x.com/riddhiman_datta" target="_blank" rel="noopener noreferrer" class="social-btn" title="Follow on X" aria-label="Follow on X">
+            <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+          </a>
+          <a href="https://github.com/specrthyahskod" target="_blank" rel="noopener noreferrer" class="social-btn" title="GitHub Profile" aria-label="GitHub Profile">
+            <svg viewBox="0 0 24 24"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="badge-pill">
+      <div class="badge-pulse"></div>
+      Open-Source Engineering Capstone · International Student Finance
+    </div>
+    <h1>Financial intelligence engineered for <span>student survival</span></h1>
+    <p class="hero-subtitle">
+      Track fortnightly shift budgets, monitor Australian student-visa work-hour references, evaluate purchase affordability, and export integrity-checked financial archives—all built with privacy-first local storage and an open FastAPI backend.
+    </p>
+    <div class="cta-group">
+      <a href="https://github.com/specrthyahskod/BudgetWise-AI/releases/latest" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
+        Download Desktop Client (.exe)
+      </a>
+      <a href="https://budgetwiseai.site.je/api/" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+        Explore API &amp; SDK Docs ↗
+      </a>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-top:46px;text-align:left;">
+      <div style="background:rgba(13,20,36,0.78);border:1px solid rgba(148,163,184,0.14);border-radius:14px;padding:16px 18px;">
+        <div style="font-size:1.25rem;font-weight:800;color:#38bdf8;">3 Platforms</div>
+        <div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Windows, Android APK &amp; Web API</div>
+      </div>
+      <div style="background:rgba(13,20,36,0.78);border:1px solid rgba(148,163,184,0.14);border-radius:14px;padding:16px 18px;">
+        <div style="font-size:1.25rem;font-weight:800;color:#10b981;">CI/CD Releases</div>
+        <div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">GitHub Actions + Inno Setup 7</div>
+      </div>
+      <div style="background:rgba(13,20,36,0.78);border:1px solid rgba(148,163,184,0.14);border-radius:14px;padding:16px 18px;">
+        <div style="font-size:1.25rem;font-weight:800;color:#f8fafc;">PBKDF2-SHA256</div>
+        <div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Salted hashing &amp; atomic writes</div>
+      </div>
+      <div style="background:rgba(13,20,36,0.78);border:1px solid rgba(148,163,184,0.14);border-radius:14px;padding:16px 18px;">
+        <div style="font-size:1.25rem;font-weight:800;color:#38bdf8;">MIT License</div>
+        <div style="font-size:0.78rem;color:#94a3b8;margin-top:2px;">Auditable open-source codebase</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Features Grid -->
+  <section class="features" id="features">
+    <div class="section-header">
+      <span class="section-eyebrow">Architecture</span>
+      <h2>Deterministic Logic. Local Intelligence.</h2>
+      <p>Standard budgeting trackers assume fixed monthly salaries. BudgetWise AI handles fluctuating rosters, hourly minimum wages, and legal immigration constraints.</p>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="card-icon">⏱️</div>
+        <h3>Visa Work-Hour Reference</h3>
+        <p>Tracks fortnightly shift hours against Australia's Subclass 500 48-hour reference baseline during study periods, helping students plan rosters responsibly. (Outputs are references, not legal determinations.)</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🧠</div>
+        <h3>Finola Affordability Engine</h3>
+        <p>Deterministic local analytics evaluating proposed purchases against your logged balance and recent weekly/21-day spending history—returning transparent verdicts without inventing missing data.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">📅</div>
+        <h3>Timetable &amp; Workload Analyzer</h3>
+        <p>Upload a class schedule image (via optional Gemini API integration) or enter units manually to balance academic intensity alongside part-time shift hours and monitor fatigue risk.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🛡️</div>
+        <h3>Emergency Reserve &amp; .rcd Archives</h3>
+        <p>Protects emergency savings from discretionary spending and exports weekly snapshots in a custom gzip-compressed <code>.rcd</code> format verified with SHA-256 checksums.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">⚡</div>
+        <h3>Automated Cross-Platform CI/CD</h3>
+        <p>PyQt5 desktop app (PyInstaller + Inno Setup 7 installer with SHA-256 checksums and background update checker), Flet/Flutter Android APK, and FastAPI backend—built automatically via GitHub Actions.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-icon">🔒</div>
+        <h3>Security-First Local Storage</h3>
+        <p>Accounts use salted PBKDF2-SHA256 hashing (310,000 rounds) with constant-time comparisons, atomic temp-file writes, bounded archive decompression, and an AST-restricted calculator evaluator.</p>
+      </div>
+    </div>
+
+    <!-- Mechanics Breakdown -->
+    <div class="mechanics-section">
+      <div class="mechanics-title">How the Engine Works Under the Hood</div>
+      <div class="mechanics-subtitle">Grounded, deterministic calculations designed to prevent end-of-month budget shocks.</div>
+
+      <div class="mechanics-grid">
+        <div class="sub-card">
+          <span class="logic-pill">NLP &amp; Pattern Matching</span>
+          <h5>1. Auto Category Detection</h5>
+          <p>
+            You don't need to manually tag your spending. When you enter raw items like <em>"McDonalds $14"</em> or <em>"Bus pass $35"</em>, the model parses the merchant and assigns it to <strong>Food</strong>, <strong>Transport</strong>, or <strong>Bills</strong> automatically without cloud dependencies. It matches items against <code>finma_training_model.py</code>, an offline SLM pipeline trained on curated synthetic product datasets generated via Claude and Google Gemini.
+          </p>
+        </div>
+
+        <div class="sub-card">
+          <span class="logic-pill">Deterministic Visa Math</span>
+          <h5>2. Purchase Safety Check</h5>
+          <p>
+            Before making a discretionary purchase, the engine calculates the exact work hours needed to fund it. If an item breaches your emergency threshold or pushes your scheduled shifts over the 48-hour fortnightly visa cap, it immediately returns an actionable <strong>VISA_HOURS_RISK</strong> flag.
+          </p>
+        </div>
+
+        <div class="sub-card">
+          <span class="logic-pill">Burn Rate Calculus</span>
+          <h5>3. 14-Day Budget Forecaster</h5>
+          <p>
+            Tracks your daily spending speed through an Ordinary Least Squares (OLS) regression curve across your fortnightly pay cycle. By projecting your average daily burn rate against remaining days, it accurately forecasts your end-of-cycle balance before your next paycheck arrives.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Developer Portfolio Section -->
+  <section id="developer">
+    <div class="section-header">
+      <span class="section-eyebrow">Portfolio</span>
+      <h2>Engineering &amp; Creator</h2>
+      <p>Building practical tools, custom APIs, and local small language models to solve real-world constraints.</p>
+    </div>
+
+    <div class="dev-profile-container">
+      <div class="dev-bio">
+        <h3>About Riddhiman Datta</h3>
+        <span class="dev-role">Apps, Websites, Custom APIs &amp; SLMs</span>
+        <p>
+          Hey everyone, I am Riddhiman, a high school coding and tech enthusiast who loves to make capstone projects related to solving real-world problems and helping people manage practical constraints with technology.
+        </p>
+        <p>
+          I also founded a collaborative coding group called <strong>Oak Technologies</strong>, where my peers and I turn creative ideas into technical reality.
+        </p>
+        <p>
+          Previously, I placed in the <strong>top 20% globally in the final round of the International Computer Science Competition 2025</strong> and received <strong>Silver honor at the LSP 2025 nationals</strong>.
+        </p>
+
+        <div class="tag-cloud">
+          <span class="tag">Python</span>
+          <span class="tag">JavaScript</span>
+          <span class="tag">Java</span>
+          <span class="tag">JSON Response Handling</span>
+          <span class="tag">FastAPI</span>
+          <span class="tag">SLMs &amp; Ollama</span>
+          <span class="tag">Flutter / Flet</span>
+        </div>
+      </div>
+
+      <div class="projects-container">
+        <div class="project-card">
+          <div class="project-title">
+            <span>BudgetWise AI &amp; FinREST</span>
+            <a href="https://github.com/specrthyahskod/BudgetWise-AI" target="_blank" rel="noopener noreferrer">Repository ↗</a>
+          </div>
+          <div class="project-desc">
+            Complete financial triage suite pairing desktop GUI, Android client, and a dedicated FastAPI intelligence core.
+          </div>
+        </div>
+
+        <div class="project-card">
+          <div class="project-title">
+            <span>finrest (Python SDK)</span>
+            <a href="https://test.pypi.org/project/finrest/" target="_blank" rel="noopener noreferrer">PyPI Package ↗</a>
+          </div>
+          <div class="project-desc">
+            Strongly-typed client library for communicating with financial compliance SLMs and running labor calculus.
+          </div>
+        </div>
+
+        <div class="project-card">
+          <div class="project-title">
+            <span>Oak Technologies</span>
+            <a href="https://github.com/specrthyahskod" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          </div>
+          <div class="project-desc">
+            Student collaborative coding initiative turning creative utility concepts and tools into functional reality.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Support Banner -->
+  <section class="donate-banner" id="support">
+    <h3>Support Open-Source Engineering ☕</h3>
+    <p>
+      BudgetWise AI and its supporting SDKs are entirely open-source under the MIT license. If this tool saves you time or helps manage your budget, feel free to support continued development!
+    </p>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
+      <a href="https://buymeacoffee.com/lunarlord74" target="_blank" rel="noopener noreferrer" class="btn" style="background:#FFDD00;color:#090e1a;font-weight:800;">☕ Buy Me a Coffee</a>
+      <a href="../plans/index.html" class="btn btn-secondary">View Student Plans ($1.99/yr · $5 Lifetime)</a>
+    </div>
+    <div class="bmc-container">
+      <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="lunarlord74" data-color="#FFDD00" data-emoji="☕" data-font="Comic" data-text="Buy me a coffee" data-outline-color="#000000" data-font-color="#000000" data-coffee-color="#ffffff"></script>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="footer-links">
+      <a href="https://x.com/riddhiman_datta" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+      <a href="https://github.com/specrthyahskod" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://budgetwiseai.site.je/api/" target="_blank" rel="noopener noreferrer">API Documentation</a>
+      <a href="../plans/index.html">Plans</a>
+      <a href="https://github.com/specrthyahskod/BudgetWise-AI/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+    </div>
+    <p>© 2026 Riddhiman Datta. MIT License. High school portfolio capstone project.</p>
+  </footer>
+
+</body>
+</html>

@@ -293,7 +293,7 @@ class TaxCalculator(QDialog):
         if taxable <= 55867:
             fed_tax = taxable * 0.15
         else:
-            fed_tax = 8380 + (taxable - 55867) * 0.205
+            fed_tax = 8380.05 + (taxable - 55867) * 0.205
             
         prov_tax = taxable * 0.05
         return (fed_tax + prov_tax), (annual_gross * 0.0595)
@@ -307,7 +307,7 @@ class TaxCalculator(QDialog):
         elif taxable <= 17005:
             tax = taxable * 0.14
         else:
-            tax = 2380 + (taxable - 17005) * 0.24
+            tax = 2380.70 + (taxable - 17005) * 0.24
             
         pension = annual_gross * 0.093
         return tax, pension

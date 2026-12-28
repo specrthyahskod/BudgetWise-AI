@@ -623,6 +623,8 @@ class home(QWidget):
         self.ai_strictness = "Standard (EWMA Balanced)"
         self.report_export_path = os.path.join(os.path.expanduser("~"), "Desktop")
         self.is_demo_mode = False
+        self.is_premium = False
+        self.premium_plan = ""
 
         self.init_ui()
 
@@ -663,6 +665,8 @@ class home(QWidget):
             self.budget_alert_threshold = user_info.get("budget_alert_threshold", 80)
             self.ai_strictness = user_info.get("ai_safespend_strictness", "Standard (EWMA Balanced)")
             self.report_export_path = user_info.get("report_export_path", os.path.join(os.path.expanduser("~"), "Desktop"))
+            self.is_premium = bool(user_info.get("is_premium", False))
+            self.premium_plan = str(user_info.get("premium_plan", ""))
             fn_date_str = user_info.get("fortnight_start_date", "")
             if fn_date_str:
                 self.fortnight_start_date = QDate.fromString(fn_date_str, "yyyy-MM-dd")
@@ -687,6 +691,7 @@ class home(QWidget):
         self.btn_visa_ref.setText(f"⏱️ {short_name} Work · {limit_label}")
 
         self.update_avatar_display()
+        self.update_premium_sidebar()
         self.populate_table()
         self.recalculate_totals()
         self.check_and_handle_fortnight_cycle()
@@ -900,6 +905,8 @@ class home(QWidget):
             "budget_alert_threshold": self.budget_alert_threshold,
             "ai_safespend_strictness": self.ai_strictness,
             "report_export_path": self.report_export_path,
+            "is_premium": self.is_premium,
+            "premium_plan": self.premium_plan,
             "onboarding_completed": True
         }
         self.data_manager.save_data(all_accounts)
@@ -971,6 +978,7 @@ class home(QWidget):
         btn_set_wage.clicked.connect(self.open_set_wage_dialog)
 
         btn_upgrade = QPushButton("⭐  Upgrade Plan")
+        self.btn_upgrade = btn_upgrade
         btn_upgrade.setFixedHeight(38)
         btn_upgrade.setStyleSheet("""
             QPushButton {
@@ -1029,6 +1037,32 @@ class home(QWidget):
         sidebar_layout.addWidget(btn_set_wage)
         sidebar_layout.addWidget(btn_reset_fn)
         sidebar_layout.addWidget(btn_upgrade)
+
+        # Dynamically shown once the user activates Premium
+        self.premium_sidebar_frame = QWidget()
+        self.premium_sidebar_frame.setStyleSheet("background: transparent; border: none;")
+        p_layout = QVBoxLayout(self.premium_sidebar_frame)
+        p_layout.setContentsMargins(0, 4, 0, 0)
+        p_layout.setSpacing(6)
+
+        p_hdr = QLabel("PREMIUM TOOLS")
+        p_hdr.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        p_hdr.setStyleSheet("color: #34D399; padding: 2px 4px; letter-spacing: 0.6px;")
+        p_layout.addWidget(p_hdr)
+
+        for label, handler in (
+            ("💸  Daily Safe Spend", self.open_safe_spend_dialog),
+            ("🔁  Subscription Radar", self.open_subscription_radar_dialog),
+            ("🎯  Savings Goal", self.open_savings_goal_dialog),
+            ("📊  Category Export", self.open_category_export_dialog),
+        ):
+            p_btn = QPushButton(label)
+            p_btn.setFixedHeight(36)
+            p_btn.clicked.connect(handler)
+            p_layout.addWidget(p_btn)
+
+        self.premium_sidebar_frame.hide()
+        sidebar_layout.addWidget(self.premium_sidebar_frame)
         sidebar_layout.addWidget(divider)
         sidebar_layout.addWidget(country_label)
         sidebar_layout.addWidget(self.sidebar_country_combo)
@@ -1563,8 +1597,67 @@ class home(QWidget):
         )
         dlg.exec_()
 
+    def update_premium_sidebar(self):
+        if hasattr(self, "premium_sidebar_frame"):
+            self.premium_sidebar_frame.setVisible(self.is_premium)
+        if hasattr(self, "btn_upgrade"):
+            if self.is_premium:
+                self.btn_upgrade.setText("✓  Premium Active")
+                self.btn_upgrade.setStyleSheet("""
+                    QPushButton {
+                        background-color: rgba(16, 185, 129, 0.14);
+                        color: #34D399;
+                        border: 1px solid rgba(16, 185, 129, 0.45);
+                        border-radius: 9px;
+                        text-align: left;
+                        padding: 0 12px;
+                        font-weight: 700;
+                        margin-top: 6px;
+                    }
+                """)
+            else:
+                self.btn_upgrade.setText("⭐  Upgrade Plan")
+
+    def on_premium_activated(self, plan_label: str):
+        self.is_premium = True
+        self.premium_plan = str(plan_label or "Premium")
+        self.update_premium_sidebar()
+        self.save_state()
+
     def open_upgrade_dialog(self):
-        webbrowser.open("https://budgetwizardai.netlify.app/")
+        from widgets.premium_dialog import UpgradePlanDialog
+        dlg = UpgradePlanDialog(parent=self)
+        dlg.premium_activated.connect(self.on_premium_activated)
+        dlg.exec_()
+
+    def open_safe_spend_dialog(self):
+        from widgets.premium_dialog import SafeSpendDialog
+        SafeSpendDialog(
+            total_budget=self.total_budget,
+            transactions=self.transactions_data,
+            fortnight_start_date=self.fortnight_start_date,
+            parent=self,
+        ).exec_()
+
+    def open_subscription_radar_dialog(self):
+        from widgets.premium_dialog import SubscriptionRadarDialog
+        SubscriptionRadarDialog(transactions=self.transactions_data, parent=self).exec_()
+
+    def open_savings_goal_dialog(self):
+        from widgets.premium_dialog import SavingsGoalDialog
+        SavingsGoalDialog(
+            total_budget=self.total_budget,
+            transactions=self.transactions_data,
+            hourly_wage=self.hourly_wage,
+            hours_per_shift=self.hours_per_shift,
+            emergency_vault=self.emergency_vault,
+            fortnight_start_date=self.fortnight_start_date,
+            parent=self,
+        ).exec_()
+
+    def open_category_export_dialog(self):
+        from widgets.premium_dialog import CategoryExportDialog
+        CategoryExportDialog(transactions=self.transactions_data, parent=self).exec_()
 
     def open_currency_converter(self):
         dlg = CurrencyConverterDialog(self.selected_country, self)
