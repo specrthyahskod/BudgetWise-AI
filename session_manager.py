@@ -14,11 +14,12 @@ def load_session() -> dict:
             return {}
     return {}
 
-def save_session(username: str, onboarding_completed: bool = True):
+def save_session(username: str, onboarding_completed: bool = True, remember_me: bool = False):
     data = {
         "logged_in": True,
         "username": str(username).strip(),
-        "onboarding_completed": bool(onboarding_completed)
+        "onboarding_completed": bool(onboarding_completed),
+        "remember_me": bool(remember_me),
     }
     try:
         folder = os.path.dirname(SESSION_FILE)

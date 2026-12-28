@@ -62,11 +62,11 @@ DIALOG_STYLE = """
 """
 
 
-DEFAULT_PLANS_URL = "https://budgetwiseai.site.je/plans"
+DEFAULT_PLANS_URL = "https://budgetwiseai.site.je/plans/index.html"
 
 
 def resolve_plans_url() -> str:
-    """Return configured web checkout URL, defaulting to budgetwiseai.site.je/plans."""
+    """Return configured web checkout URL, defaulting to budgetwiseai.site.je/plans/index.html."""
     configured = os.environ.get("BUDGETWISE_PLANS_URL", "").strip()
     return configured or DEFAULT_PLANS_URL
 

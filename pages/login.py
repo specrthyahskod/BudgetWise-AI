@@ -1,4 +1,4 @@
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QPushButton
+from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QLineEdit, QPushButton, QCheckBox
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 from utils.excel_manager import authenticate_user
@@ -38,6 +38,10 @@ class Login(QWidget):
         self.password_input.setFixedWidth(280)
         self.password_input.setFixedHeight(38)
         self.password_input.setStyleSheet("background-color: white; border-radius: 5px; padding: 5px;")
+
+        self.remember_checkbox = QCheckBox("Remember me")
+        self.remember_checkbox.setFixedWidth(280)
+        self.remember_checkbox.setStyleSheet("color: #111827; font-size: 12px; font-weight: 600;")
 
         self.forgot_btn = QPushButton("Forgot Password?")
         self.forgot_btn.setFixedWidth(280)
@@ -113,6 +117,7 @@ class Login(QWidget):
         layout.addWidget(heading)
         layout.addWidget(self.username_input)
         layout.addWidget(self.password_input)
+        layout.addWidget(self.remember_checkbox)
         layout.addWidget(self.forgot_btn)
         layout.addWidget(self.login_btn)
         layout.addWidget(self.demo_btn)
@@ -139,8 +144,12 @@ class Login(QWidget):
         else:
             self.error_label.setText(response_data)
 
+    def should_remember(self) -> bool:
+        return self.remember_checkbox.isChecked()
+
     def reset_fields(self):
         self.username_input.clear()
         self.password_input.clear()
+        self.remember_checkbox.setChecked(False)
         if hasattr(self, 'error_label'):
             self.error_label.setText("")

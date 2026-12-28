@@ -510,11 +510,19 @@ class BudgetWiseApp(QWidget):
         self.setLayout(self.main_layout)
         self.setup_affordability_sidebar_button()
 
-        # Local session markers are never treated as authentication. Require a
-        # password check for every launch instead of trusting an editable JSON file.
-        if session_manager:
-            session_manager.clear_session()
-        self.switch_page(0)
+        # Auto-login only when the user explicitly opted into "Remember me".
+        saved_session = session_manager.load_session() if session_manager else {}
+        remembered_user = str(saved_session.get("username") or "").strip()
+        if (
+            saved_session.get("logged_in")
+            and saved_session.get("remember_me")
+            and remembered_user
+        ):
+            self.on_login_success(remembered_user, from_session=True)
+        else:
+            if session_manager:
+                session_manager.clear_session()
+            self.switch_page(0)
 
     def setup_affordability_sidebar_button(self):
         if not isinstance(self.home_page, QWidget):
@@ -592,7 +600,12 @@ class BudgetWiseApp(QWidget):
         if hasattr(self, "affordability_sidebar") and not is_dashboard_view:
             self.affordability_sidebar.hide()
 
-    def on_login_success(self, username):
+    def on_login_success(self, username, from_session: bool = False):
+        if session_manager and not from_session:
+            if self.login_widget.should_remember():
+                session_manager.save_session(username, remember_me=True)
+            else:
+                session_manager.clear_session()
         self.home_page.set_username(username)
         self.setup_affordability_sidebar_button()
         self.switch_page(1)
