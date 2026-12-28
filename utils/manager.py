@@ -3,65 +3,106 @@ class ThemeManager:
 
     DARK_THEME = """
         QWidget {
-            background-color: #0F172A;
-            color: #F8FAFC;
-            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #090E1A;
+            color: #F1F5F9;
+            font-family: 'Segoe UI', -apple-system, Arial, sans-serif;
+            font-size: 13px;
         }
         QFrame {
-            background-color: #1E293B;
-            border-radius: 10px;
-            border: 1px solid #334155;
+            background-color: #111827;
+            border-radius: 14px;
+            border: 1px solid #1E293B;
         }
         QLabel {
-            color: #F8FAFC;
+            color: #F1F5F9;
             background: transparent;
             border: none;
         }
         QPushButton {
-            background-color: #334155;
-            color: #F8FAFC;
-            border: 1px solid #475569;
-            border-radius: 6px;
-            padding: 6px 12px;
+            background-color: #1E293B;
+            color: #F1F5F9;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 6px 14px;
             font-weight: 600;
         }
         QPushButton:hover {
-            background-color: #475569;
+            background-color: #26354D;
+            border-color: #475569;
         }
         QTableWidget {
-            background-color: #1E293B;
-            color: #F8FAFC;
-            gridline-color: #334155;
-            border: none;
-            border-radius: 8px;
+            background-color: #0F172A;
+            alternate-background-color: #131C31;
+            color: #E2E8F0;
+            gridline-color: #1E293B;
+            border: 1px solid #1E293B;
+            border-radius: 10px;
+            outline: none;
         }
         QTableWidget::item {
+            color: #E2E8F0;
+            padding: 8px 12px;
+            border-bottom: 1px solid #1A2438;
+        }
+        QTableWidget::item:selected {
+            background-color: rgba(56, 189, 248, 0.16);
             color: #F8FAFC;
-            padding: 5px;
         }
         QHeaderView::section {
-            background-color: #0F172A;
+            background-color: #0B1222;
             color: #94A3B8;
+            font-size: 11px;
             font-weight: 700;
+            letter-spacing: 0.4px;
             border: none;
-            border-bottom: 2px solid #334155;
-            padding: 6px;
+            border-bottom: 1px solid #1E293B;
+            padding: 10px 12px;
         }
         QLineEdit, QComboBox, QDateEdit {
-            background-color: #0F172A;
-            color: #F8FAFC;
-            border: 1px solid #475569;
-            border-radius: 6px;
-            padding: 6px;
+            background-color: #0B1222;
+            color: #F1F5F9;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 7px 10px;
+        }
+        QLineEdit:focus, QComboBox:focus, QDateEdit:focus {
+            border: 1px solid #38BDF8;
+        }
+        QComboBox::drop-down {
+            border: none;
+            width: 24px;
+        }
+        QComboBox QAbstractItemView {
+            background-color: #111827;
+            color: #F1F5F9;
+            border: 1px solid #334155;
+            selection-background-color: #1D4ED8;
+            outline: none;
+        }
+        QScrollBar:vertical {
+            background: transparent;
+            width: 8px;
+            margin: 0px;
+        }
+        QScrollBar::handle:vertical {
+            background: #334155;
+            border-radius: 4px;
+            min-height: 24px;
+        }
+        QScrollBar::handle:vertical:hover {
+            background: #475569;
+        }
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+            height: 0px;
         }
         QCalendarWidget QWidget {
-            background-color: #1E293B;
-            color: #F8FAFC;
+            background-color: #111827;
+            color: #F1F5F9;
         }
         QCalendarWidget QAbstractItemView:enabled {
-            background-color: #0F172A;
-            color: #F8FAFC;
-            selection-background-color: #16A34A;
+            background-color: #090E1A;
+            color: #F1F5F9;
+            selection-background-color: #10B981;
             selection-color: #FFFFFF;
         }
     """

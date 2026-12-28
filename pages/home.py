@@ -39,6 +39,26 @@ def resolve_country_limit(country_name):
         return "Australia", VISA_WORK_LIMITS["Australia"]
     return country_name, {"weekly": None, "fortnightly": None, "visa_type": "Visa-specific conditions are not modeled by this app"}
 
+
+def normalize_country_name(country_name):
+    """Repair double-encoded/mojibake country strings by matching valid COUNTRY_DATA keys."""
+    if not COUNTRY_DATA:
+        return "India 🇮🇳"
+    raw = str(country_name or "").strip()
+    if raw in COUNTRY_DATA:
+        return raw
+    # Keep leading ASCII letters/spaces (e.g. 'India' from 'India ÃƒÆ’...')
+    import re
+    ascii_match = re.match(r"^[A-Za-z][A-Za-z\s\-]*", raw)
+    prefix = ascii_match.group(0).strip().casefold() if ascii_match else ""
+    if prefix:
+        for key in COUNTRY_DATA:
+            if key.casefold().startswith(prefix):
+                return key
+    if "India 🇮🇳" in COUNTRY_DATA:
+        return "India 🇮🇳"
+    return next(iter(COUNTRY_DATA))
+
 def calculate_ewma(samples, alpha=0.35):
     if not samples:
         return 0.0
@@ -635,7 +655,8 @@ class home(QWidget):
             self.hours_per_shift = user_info.get("hours_per_shift", 6.0)
             self.work_days = user_info.get("work_days", [])
             self.emergency_vault = user_info.get("emergency_vault", 300.00)
-            self.selected_country = user_info.get("selected_country", "India 🇮🇳")
+            self.selected_country = normalize_country_name(user_info.get("selected_country", "India 🇮🇳"))
+            user_info["selected_country"] = self.selected_country
             self.profile_pic_path = user_info.get("profile_pic", "")
             self.transactions_data = user_info.get("transactions", [])
             self.history_data = user_info.get("history", [])
@@ -657,11 +678,13 @@ class home(QWidget):
         idx = self.sidebar_country_combo.findText(self.selected_country)
         if idx != -1:
             self.sidebar_country_combo.setCurrentIndex(idx)
-        self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
+        country_short = self.selected_country.split(" ")[0]
+        self.btn_currency_ref.setText(f"🔀 AUD Converter · {country_short}")
         
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
-        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d" if limit_info["fortnightly"] is not None else "visa check"
+        short_name = str(resolved_name).split(" ")[0]
+        self.btn_visa_ref.setText(f"⏱️ {short_name} Work · {limit_label}")
 
         self.update_avatar_display()
         self.populate_table()
@@ -697,11 +720,13 @@ class home(QWidget):
         idx = self.sidebar_country_combo.findText(self.selected_country)
         if idx != -1:
             self.sidebar_country_combo.setCurrentIndex(idx)
-        self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
+        country_short = normalize_country_name(self.selected_country).split(" ")[0]
+        self.btn_currency_ref.setText(f"🔀 AUD Converter · {country_short}")
 
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
-        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d" if limit_info["fortnightly"] is not None else "visa check"
+        short_name = str(resolved_name).split(" ")[0]
+        self.btn_visa_ref.setText(f"⏱️ {short_name} Work · {limit_label}")
 
         self.update_avatar_display()
         self.populate_table()
@@ -888,91 +913,123 @@ class home(QWidget):
         root_layout.setSpacing(15)
 
         self.sidebar = QFrame()
-        self.sidebar.setFixedWidth(220)
+        self.sidebar.setFixedWidth(232)
         self.sidebar.setStyleSheet("""
-            QFrame { background-color: #1E293B; border-radius: 12px; border: 1px solid #334155; }
-            QLabel { color: #F8FAFC; }
+            QFrame {
+                background-color: #0D1424;
+                border-radius: 16px;
+                border: 1px solid #1E293B;
+            }
+            QLabel { color: #E2E8F0; background: transparent; border: none; }
             QPushButton {
-                background-color: #0F172A;
-                color: #F8FAFC;
-                border: 1px solid #334155;
-                border-radius: 6px;
+                background-color: transparent;
+                color: #CBD5E1;
+                border: 1px solid transparent;
+                border-radius: 9px;
                 text-align: left;
-                padding-left: 12px;
+                padding: 0 12px;
+                font-size: 13px;
                 font-weight: 600;
             }
-            QPushButton:hover { background-color: #2563EB; border-color: #2563EB; }
+            QPushButton:hover {
+                background-color: #162036;
+                color: #F8FAFC;
+                border-color: #293855;
+            }
         """)
 
         sidebar_layout = QVBoxLayout(self.sidebar)
-        sidebar_layout.setContentsMargins(15, 20, 15, 20)
-        sidebar_layout.setSpacing(10)
+        sidebar_layout.setContentsMargins(14, 20, 14, 16)
+        sidebar_layout.setSpacing(6)
 
-        sb_title = QLabel("⚙️ Settings & Tools")
-        sb_title.setFont(QFont("Segoe UI", 12, QFont.Bold))
+        sb_title = QLabel("BudgetWise AI")
+        sb_title.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        sb_title.setStyleSheet("color: #F8FAFC; padding: 0 6px;")
 
-        btn_reports = QPushButton("📊 Financial Reports")
-        btn_reports.setFixedHeight(36)
+        sb_sub = QLabel("WORKSPACE & TOOLS")
+        sb_sub.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        sb_sub.setStyleSheet("color: #64748B; padding: 0 6px 8px 6px; letter-spacing: 0.6px;")
+
+        btn_reports = QPushButton("📊  Financial Reports")
+        btn_reports.setFixedHeight(38)
         btn_reports.clicked.connect(self.open_report_signal.emit)
 
-        btn_calc = QPushButton("🧮 Calculator")
-        btn_calc.setFixedHeight(36)
+        btn_calc = QPushButton("🧮  Calculator")
+        btn_calc.setFixedHeight(38)
         btn_calc.clicked.connect(self.open_calculator_signal.emit)
 
-        btn_calendar = QPushButton("📅 Work Calendar")
-        btn_calendar.setFixedHeight(36)
+        btn_calendar = QPushButton("📅  Work Calendar")
+        btn_calendar.setFixedHeight(38)
         btn_calendar.clicked.connect(self.open_work_calendar_dialog)
 
-        btn_vault = QPushButton("🛡️ Emergency Vault")
-        btn_vault.setFixedHeight(36)
+        btn_vault = QPushButton("🛡️  Emergency Vault")
+        btn_vault.setFixedHeight(38)
         btn_vault.clicked.connect(self.open_emergency_vault_dialog)
 
-        btn_set_wage = QPushButton("💵 Set Wage & Shift")
-        btn_set_wage.setFixedHeight(36)
+        btn_set_wage = QPushButton("💵  Set Wage && Shift")
+        btn_set_wage.setFixedHeight(38)
         btn_set_wage.clicked.connect(self.open_set_wage_dialog)
 
-        btn_upgrade = QPushButton("⭐ Upgrade")
-        btn_upgrade.setFixedHeight(36)
+        btn_upgrade = QPushButton("⭐  Upgrade Plan")
+        btn_upgrade.setFixedHeight(38)
         btn_upgrade.setStyleSheet("""
             QPushButton {
-                background-color: #D97706;
-                color: white;
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #D97706, stop:1 #B45309);
+                color: #FFFFFF;
                 border: 1px solid #F59E0B;
-                border-radius: 6px;
+                border-radius: 9px;
                 text-align: left;
-                padding-left: 12px;
-                font-weight: bold;
+                padding: 0 12px;
+                font-weight: 700;
+                margin-top: 6px;
             }
             QPushButton:hover {
-                background-color: #B45309;
-                border-color: #F59E0B;
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F59E0B, stop:1 #D97706);
+                border-color: #FCD34D;
             }
         """)
         btn_upgrade.clicked.connect(self.open_upgrade_dialog)
 
-        btn_reset_fn = QPushButton("🔄 Reset Fortnight")
-        btn_reset_fn.setFixedHeight(36)
+        btn_reset_fn = QPushButton("🔄  Reset Fortnight")
+        btn_reset_fn.setFixedHeight(38)
         btn_reset_fn.clicked.connect(lambda: self.trigger_fortnight_reset(is_auto=False))
 
-        country_label = QLabel("Origin Country:")
-        country_label.setFont(QFont("Segoe UI", 9))
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet("background-color: #1E293B; border: none; margin: 8px 0;")
+
+        country_label = QLabel("ORIGIN COUNTRY")
+        country_label.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        country_label.setStyleSheet("color: #64748B; padding: 2px 4px; letter-spacing: 0.6px;")
 
         self.sidebar_country_combo = QComboBox()
         country_keys = list(COUNTRY_DATA.keys())
         self.sidebar_country_combo.addItems(country_keys)
         self.sidebar_country_combo.setCurrentText(self.selected_country)
-        self.sidebar_country_combo.setFixedHeight(32)
-        self.sidebar_country_combo.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 4px;")
+        self.sidebar_country_combo.setFixedHeight(36)
+        self.sidebar_country_combo.setStyleSheet("""
+            QComboBox {
+                background-color: #111827;
+                color: #F8FAFC;
+                border: 1px solid #293855;
+                border-radius: 8px;
+                padding: 0 10px;
+                font-weight: 600;
+            }
+            QComboBox:hover { border-color: #38BDF8; }
+        """)
         self.sidebar_country_combo.currentTextChanged.connect(self.on_country_changed)
 
         sidebar_layout.addWidget(sb_title)
+        sidebar_layout.addWidget(sb_sub)
         sidebar_layout.addWidget(btn_reports)
         sidebar_layout.addWidget(btn_calc)
         sidebar_layout.addWidget(btn_calendar)
         sidebar_layout.addWidget(btn_vault)
         sidebar_layout.addWidget(btn_set_wage)
-        sidebar_layout.addWidget(btn_upgrade)
         sidebar_layout.addWidget(btn_reset_fn)
+        sidebar_layout.addWidget(btn_upgrade)
+        sidebar_layout.addWidget(divider)
         sidebar_layout.addWidget(country_label)
         sidebar_layout.addWidget(self.sidebar_country_combo)
         sidebar_layout.addStretch()
@@ -1003,16 +1060,22 @@ class home(QWidget):
         sidebar_layout.addWidget(btn_feedback)
 
         self.content_widget = QWidget()
-        self.content_widget.setStyleSheet("background-color: #0F172A;")
+        self.content_widget.setStyleSheet("background-color: #090E1A;")
 
         main_layout = QVBoxLayout(self.content_widget)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(15)
+        main_layout.setContentsMargins(4, 0, 0, 0)
+        main_layout.setSpacing(14)
 
         header_bar = QHBoxLayout()
         welcome_card = QFrame()
-        welcome_card.setFixedHeight(75)
-        welcome_card.setStyleSheet("background-color: rgba(30, 41, 59, 0.7); border: 1px solid rgba(51, 65, 85, 0.8); border-radius: 12px;")
+        welcome_card.setFixedHeight(78)
+        welcome_card.setStyleSheet("""
+            QFrame {
+                background-color: #0D1424;
+                border: 1px solid #1E293B;
+                border-radius: 16px;
+            }
+        """)
 
         welcome_layout = QHBoxLayout(welcome_card)
         welcome_layout.setContentsMargins(15, 8, 15, 8)
@@ -1085,32 +1148,59 @@ class home(QWidget):
         cards_layout.addWidget(self.savings_box)
 
         tools_frame = QFrame()
-        tools_frame.setFixedHeight(50)
+        tools_frame.setFixedHeight(58)
+        tools_frame.setStyleSheet("""
+            QFrame {
+                background-color: #0D1424;
+                border: 1px solid #1E293B;
+                border-radius: 14px;
+            }
+        """)
         tools_layout = QHBoxLayout(tools_frame)
-        tools_layout.setContentsMargins(15, 5, 15, 5)
+        tools_layout.setContentsMargins(16, 8, 16, 8)
+        tools_layout.setSpacing(10)
 
-        tools_title = QLabel("🌍 Student Tools:")
-        tools_title.setFont(QFont("Segoe UI", 10, QFont.Bold))
-        tools_title.setStyleSheet("color: #F8FAFC;")
+        tools_title = QLabel("TOOLS")
+        tools_title.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        tools_title.setStyleSheet("color: #64748B; letter-spacing: 0.6px; padding-right: 4px;")
 
-        btn_currency = QPushButton(f"🔀 AUD Converter ({self.selected_country})")
+        tool_btn_style = """
+            QPushButton {
+                background-color: #111827;
+                color: #E2E8F0;
+                border: 1px solid #293855;
+                border-radius: 9px;
+                padding: 7px 14px;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background-color: #16233D;
+                color: #F8FAFC;
+                border-color: #38BDF8;
+            }
+        """
+
+        country_short = normalize_country_name(self.selected_country).split(" ")[0]
+        btn_currency = QPushButton(f"🔀 AUD Converter · {country_short}")
         self.btn_currency_ref = btn_currency
-        btn_currency.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600;")
+        btn_currency.setStyleSheet(tool_btn_style)
         btn_currency.clicked.connect(self.open_currency_converter)
 
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
-        btn_visa = QPushButton(f"⏱️ {resolved_name} Work Hours ({limit_label})")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d" if limit_info["fortnightly"] is not None else "visa check"
+        short_name = str(resolved_name).split(" ")[0]
+        btn_visa = QPushButton(f"⏱️ {short_name} Work · {limit_label}")
         self.btn_visa_ref = btn_visa
-        btn_visa.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600;")
+        btn_visa.setStyleSheet(tool_btn_style)
         btn_visa.clicked.connect(self.open_visa_tracker)
 
         btn_matrix = QPushButton("🧠 Study/Work Matrix")
-        btn_matrix.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600;")
+        btn_matrix.setStyleSheet(tool_btn_style)
         btn_matrix.clicked.connect(self.open_study_matrix)
 
-        btn_tax = QPushButton("🏛️ Student Tax Calculator")
-        btn_tax.setStyleSheet("background-color: #0F172A; color: #F8FAFC; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; font-weight: 600;")
+        btn_tax = QPushButton("🏛️ Tax Calculator")
+        btn_tax.setStyleSheet(tool_btn_style)
         btn_tax.clicked.connect(self.open_tax_calculator)
 
         tools_layout.addWidget(tools_title)
@@ -1121,16 +1211,37 @@ class home(QWidget):
         tools_layout.addStretch()
 
         table_container = QFrame()
+        table_container.setStyleSheet("""
+            QFrame {
+                background-color: #0D1424;
+                border: 1px solid #1E293B;
+                border-radius: 16px;
+            }
+        """)
         container_layout = QVBoxLayout(table_container)
-        container_layout.setContentsMargins(15, 12, 15, 15)
+        container_layout.setContentsMargins(18, 16, 18, 18)
+        container_layout.setSpacing(12)
 
         t_header_layout = QHBoxLayout()
-        tbl_title = QLabel("💳 Fortnight Transactions")
+        tbl_title = QLabel("💳  Fortnight Transactions")
         tbl_title.setFont(QFont("Segoe UI", 12, QFont.Bold))
+        tbl_title.setStyleSheet("color: #F8FAFC;")
 
         self.add_btn = QPushButton("+ Add Transaction")
-        self.add_btn.setFixedHeight(34)
-        self.add_btn.setStyleSheet("background-color: #2563EB; color: white; font-weight: bold; border-radius: 6px; border: none; padding: 0 14px;")
+        self.add_btn.setFixedHeight(36)
+        self.add_btn.setStyleSheet("""
+            QPushButton {
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563EB, stop:1 #0284C7);
+                color: #FFFFFF;
+                font-weight: 700;
+                border-radius: 9px;
+                border: none;
+                padding: 0 18px;
+            }
+            QPushButton:hover {
+                background-color: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3B82F6, stop:1 #0EA5E9);
+            }
+        """)
         self.add_btn.clicked.connect(self.open_add_transaction_dialog)
 
         t_header_layout.addWidget(tbl_title)
@@ -1139,7 +1250,12 @@ class home(QWidget):
 
         self.transactions_table = QTableWidget()
         self.transactions_table.setColumnCount(4)
-        self.transactions_table.setHorizontalHeaderLabels(["Date", "Description", "Category", "Amount"])
+        self.transactions_table.setHorizontalHeaderLabels(["DATE", "DESCRIPTION", "CATEGORY", "AMOUNT"])
+        self.transactions_table.setAlternatingRowColors(True)
+        self.transactions_table.setShowGrid(False)
+        self.transactions_table.verticalHeader().setDefaultSectionSize(44)
+        self.transactions_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.transactions_table.setEditTriggers(QTableWidget.NoEditTriggers)
 
         header = self.transactions_table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
@@ -1240,23 +1356,31 @@ class home(QWidget):
 
     def create_metric_card(self, title, amount, subtitle, border_color, text_color):
         card = QFrame()
-        card.setFixedHeight(125)
-        card.setStyleSheet(f"background-color: rgba(30, 41, 59, 0.7); border: 1px solid {border_color}; border-radius: 12px;")
+        card.setFixedHeight(130)
+        card.setStyleSheet(f"""
+            QFrame {{
+                background-color: #0D1424;
+                border: 1px solid #1E293B;
+                border-top: 3px solid {text_color};
+                border-radius: 14px;
+            }}
+        """)
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(15, 12, 15, 12)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setContentsMargins(22, 18, 22, 16)
+        layout.setSpacing(6)
+        layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
-        lbl_title = QLabel(title)
-        lbl_title.setFont(QFont("Segoe UI", 10, QFont.Bold))
-        lbl_title.setStyleSheet("color: #94A3B8; background: transparent; border: none;")
+        lbl_title = QLabel(title.upper())
+        lbl_title.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        lbl_title.setStyleSheet("color: #64748B; background: transparent; border: none; letter-spacing: 0.6px;")
 
         lbl_amount = QLabel(amount)
-        lbl_amount.setFont(QFont("Segoe UI", 22, QFont.Bold))
+        lbl_amount.setFont(QFont("Segoe UI", 26, QFont.Bold))
         lbl_amount.setStyleSheet(f"color: {text_color}; background: transparent; border: none;")
 
         lbl_sub = QLabel(subtitle)
-        lbl_sub.setFont(QFont("Segoe UI", 8))
-        lbl_sub.setStyleSheet("color: #64748B; background: transparent; border: none;")
+        lbl_sub.setFont(QFont("Segoe UI", 9))
+        lbl_sub.setStyleSheet("color: #94A3B8; background: transparent; border: none;")
 
         layout.addWidget(lbl_title)
         layout.addWidget(lbl_amount)
@@ -1457,12 +1581,14 @@ class home(QWidget):
         dlg.exec_()
 
     def on_country_changed(self, text):
-        self.selected_country = text
-        self.btn_currency_ref.setText(f"🔀 AUD Converter ({self.selected_country})")
-        
+        self.selected_country = normalize_country_name(text)
+        country_short = self.selected_country.split(" ")[0]
+        self.btn_currency_ref.setText(f"🔀 AUD Converter · {country_short}")
+
         resolved_name, limit_info = resolve_country_limit(self.selected_country)
-        limit_label = f"{limit_info['fortnightly']:.0f}h/14d reference" if limit_info["fortnightly"] is not None else "check visa conditions"
-        self.btn_visa_ref.setText(f"⏱️ {resolved_name} Work Hours ({limit_label})")
+        limit_label = f"{limit_info['fortnightly']:.0f}h/14d" if limit_info["fortnightly"] is not None else "visa check"
+        short_name = str(resolved_name).split(" ")[0]
+        self.btn_visa_ref.setText(f"⏱️ {short_name} Work · {limit_label}")
         self.save_state()
 
     def trigger_fortnight_reset(self, is_auto=False):
