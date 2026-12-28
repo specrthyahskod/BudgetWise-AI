@@ -101,7 +101,7 @@ The project is split into five main parts so each piece stays manageable:
 
 ### Premium Tools & Buy Me a Coffee Checkout (`widgets/premium_dialog.py`, `plans/`)
 - Clicking **Upgrade Plan** opens `UpgradePlanDialog`, which lists the 4 feature names and links directly to `https://budgetwiseai.site.je/plans/index.html` and Buy Me a Coffee Shop/Extras (`https://buymeacoffee.com/lunarlord74/extras`).
-- `plans/index.html` handles all plan checkout via **Buy Me a Coffee** (`$1.99/yr` Membership & `$5` Lifetime Extras) with zero Stripe setup required.
+- `plans/index.html` handles all plan checkout via **Buy Me a Coffee Shop / Extras** (`$1.99` 1-Year Pass & `$5` Lifetime Pass) with zero Stripe setup required.
 - `server.js` enforces the **`NEW2027`** promo code (`POST /api/redeem-code`, SHA-256 hash + 500-user cap + atomic persistence) and keeps the rate-limited password-reset relay.
 - Once activated, `pages/home.py` saves `is_premium` and reveals 4 individual sidebar buttons:
   - `SafeSpendDialog` — daily safe spend + purchase simulator
