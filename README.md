@@ -36,7 +36,7 @@ I built **BudgetWise AI** as a high school capstone project (with my coding grou
 
 ## Demo Video
 
-Watch a quick walkthrough of how it works: **[docs/media/budgetwise-demo.mp4](docs/media/budgetwise-demo.mp4)** (~26s, 720p).
+Watch the walkthrough on YouTube: **[youtu.be/FjMzATw7QVk](https://youtu.be/FjMzATw7QVk)** (or local file: **[docs/media/budgetwise-demo.mp4](docs/media/budgetwise-demo.mp4)**).
 
 ---
 
