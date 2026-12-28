@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from typing import Optional, Tuple
 
-APP_VERSION = "2.2.4"
+APP_VERSION = "2.2.5"
 RELEASES_API_URL = "https://api.github.com/repos/specrthyahskod/BudgetWise-AI/releases/latest"
 RELEASES_PAGE_URL = "https://github.com/specrthyahskod/BudgetWise-AI/releases/latest"
 
