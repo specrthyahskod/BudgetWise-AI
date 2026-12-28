@@ -38,6 +38,8 @@ RECURRING_KEYWORDS = (
 )
 
 BMC_URL = "https://buymeacoffee.com/lunarlord74"
+BMC_EXTRAS_URL = "https://buymeacoffee.com/lunarlord74/extras"
+BMC_MEMBERSHIP_URL = "https://buymeacoffee.com/lunarlord74/membership"
 
 PREMIUM_FEATURE_NAMES = (
     "Daily Safe Spend",
@@ -218,7 +220,7 @@ class UpgradePlanDialog(QDialog):
 
         layout.addWidget(card)
 
-        btn_web = QPushButton("Upgrade on Web — $1.99/yr →")
+        btn_web = QPushButton("Upgrade via Buy Me a Coffee — $1.99/yr →")
         btn_web.setFixedHeight(40)
         btn_web.setStyleSheet(
             "QPushButton { background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #10B981);"
@@ -228,14 +230,14 @@ class UpgradePlanDialog(QDialog):
         btn_web.clicked.connect(lambda: webbrowser.open(resolve_plans_url()))
         layout.addWidget(btn_web)
 
-        btn_bmc = QPushButton("☕  Buy Me a Coffee")
+        btn_bmc = QPushButton("☕  Lifetime Supporter Shop — $5 once")
         btn_bmc.setFixedHeight(36)
         btn_bmc.setStyleSheet(
             "QPushButton { background-color: #FFDD00; color: #090E1A; border: none;"
             "border-radius: 9px; font-weight: 800; }"
             "QPushButton:hover { background-color: #FDE047; }"
         )
-        btn_bmc.clicked.connect(lambda: webbrowser.open(BMC_URL))
+        btn_bmc.clicked.connect(lambda: webbrowser.open(BMC_EXTRAS_URL))
         layout.addWidget(btn_bmc)
 
         sep = QFrame()
@@ -243,13 +245,13 @@ class UpgradePlanDialog(QDialog):
         sep.setStyleSheet("background-color: #1E293B; border: none; margin: 4px 0;")
         layout.addWidget(sep)
 
-        act_lbl = QLabel("Have a checkout session ID or redeem code?")
+        act_lbl = QLabel("Have a promo or redeem code from Buy Me a Coffee?")
         act_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
         layout.addWidget(act_lbl)
 
         act_row = QHBoxLayout()
         self.session_input = QLineEdit()
-        self.session_input.setPlaceholderText("cs_live_... , NEW2027 , or BW-XXXX-XXXX-XXXX")
+        self.session_input.setPlaceholderText("NEW2027  or  BW-XXXX-XXXX-XXXX")
         btn_activate = QPushButton("Activate")
         btn_activate.setFixedHeight(36)
         btn_activate.setStyleSheet(

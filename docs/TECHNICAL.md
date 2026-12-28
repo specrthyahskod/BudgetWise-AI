@@ -14,7 +14,7 @@ The project is split into five main parts so each piece stays manageable:
 4. **Cloud & Payment Backends (`backend/app.py`, `server.js`, `plans/`):**
    - `backend/app.py` (FastAPI) exposes stateless prediction and forecasting endpoints plus a simple interactive web demo.
    - `server.js` (Express 5) handles Stripe Checkout session creation, raw-body webhook signature verification, and the rate-limited password-reset relay.
-5. **Mobile & Web (`mobile/`, `website/`):** Flet/Flutter Android APK built on GitHub Actions, plus the portfolio page (`website/index.html`) and self-contained Stripe pricing page (`plans/index.html`).
+5. **Mobile & Web (`mobile/`, `website/`):** Flet/Flutter Android APK built on GitHub Actions, plus the portfolio page (`website/index.html`) and self-contained Buy Me a Coffee pricing page (`plans/index.html`).
 
 ---
 
@@ -99,12 +99,10 @@ The project is split into five main parts so each piece stays manageable:
 - `download_and_verify_update()` enforces HTTPS, streams with progress callbacks, checks the **SHA-256 digest** before saving, and deletes `.part` files if verification fails.
 - `launch_silent_installer()` launches Inno Setup with `/SILENT /CLOSEAPPLICATIONS /NORESTART`, upgrading in place while preserving user data in AppData.
 
-### Premium Tools & Web Checkout Connector (`widgets/premium_dialog.py`, `server.js`, `plans/`)
-- Clicking **Upgrade Plan** opens `UpgradePlanDialog`, which lists the 4 feature names and links to `https://budgetwiseai.site.je/plans/index.html` (overridable via `BUDGETWISE_PLANS_URL`).
-- On `server.js`:
-  - `POST /api/create-checkout-session` uses server-side Stripe Price IDs (never trusts prices sent from the browser).
-  - `POST /api/webhook/stripe` uses `express.raw()` **before** `express.json()` so Stripe webhook signature verification works properly.
-  - `GET /api/checkout-session/:id` validates the session ID format and returns safe receipt metadata for `plans/success.html` and desktop activation.
+### Premium Tools & Buy Me a Coffee Checkout (`widgets/premium_dialog.py`, `plans/`)
+- Clicking **Upgrade Plan** opens `UpgradePlanDialog`, which lists the 4 feature names and links directly to `https://budgetwiseai.site.je/plans/index.html` and Buy Me a Coffee Shop/Extras (`https://buymeacoffee.com/lunarlord74/extras`).
+- `plans/index.html` handles all plan checkout via **Buy Me a Coffee** (`$1.99/yr` Membership & `$5` Lifetime Extras) with zero Stripe setup required.
+- `server.js` enforces the **`NEW2027`** promo code (`POST /api/redeem-code`, SHA-256 hash + 500-user cap + atomic persistence) and keeps the rate-limited password-reset relay.
 - Once activated, `pages/home.py` saves `is_premium` and reveals 4 individual sidebar buttons:
   - `SafeSpendDialog` — daily safe spend + purchase simulator
   - `SubscriptionRadarDialog` — keyword-based recurring expense scan + annualized estimate

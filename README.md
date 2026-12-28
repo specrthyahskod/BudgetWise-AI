@@ -99,7 +99,7 @@ python main.py
 - `utils/` — Data manager, password hashing, currency fetcher, session manager, and auto-updater
 - `backend/` — FastAPI cloud engine (`app.py`) and local password-reset daemon
 - `mobile/` — Flet/Flutter Android app (built automatically via GitHub Actions)
-- `plans/` & `website/` — Self-contained Stripe Checkout pricing page and portfolio site
+- `plans/` & `website/` — Self-contained Buy Me a Coffee pricing page (`$1.99/yr` · `$5` Lifetime) and portfolio site
 - `.github/workflows/` — Automated Windows installer and Android APK release builds
 
 For a deeper look at every formula, algorithm, security choice, and build script, read **[docs/TECHNICAL.md](docs/TECHNICAL.md)**.
