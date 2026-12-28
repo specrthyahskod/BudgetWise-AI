@@ -13,10 +13,9 @@ from pathlib import Path
 CURRENT_FILE = Path(__file__).resolve()
 PROJECT_ROOT = CURRENT_FILE.parent if (CURRENT_FILE.parent / "models").exists() else CURRENT_FILE.parent.parent
 
-# Add project root to python path and switch working directory to it
+# Add project root to python path
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-os.chdir(str(PROJECT_ROOT))
 
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -303,7 +302,12 @@ class RCDViewerWindow(QMainWindow):
                     writer = csv.writer(f)
                     writer.writerow(["date", "category", "description", "amount"])
                     for r in self.unpacked_data.get("records", []):
-                        writer.writerow([r.get("date"), r.get("category"), r.get("description"), r.get("amount")])
+                        row_vals = [r.get("date"), r.get("category"), r.get("description"), r.get("amount")]
+                        safe_vals = [
+                            ("'" + str(v)) if str(v or "")[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+                            for v in row_vals
+                        ]
+                        writer.writerow(safe_vals)
             else:
                 with open(save_path, "w", encoding="utf-8") as f:
                     json.dump(self.unpacked_data, f, indent=2, ensure_ascii=False)
@@ -314,6 +318,7 @@ class RCDViewerWindow(QMainWindow):
 
 
 def main():
+    os.chdir(str(PROJECT_ROOT))
     app = QApplication(sys.argv)
     
     # Check if a file path was passed in when double-clicking

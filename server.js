@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const net = require('net');
+const fs = require('fs');
+const crypto = require('crypto');
 require('dotenv').config();
 
 const app = express();
@@ -25,6 +27,45 @@ const allowedOrigins = [
 const resetAttempts = new Map();
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 20;
+
+const REDEEM_USAGE_FILE = process.env.REDEEM_USAGE_FILE || path.join(__dirname, 'redeem_usage.json');
+const PROMO_CODES = {
+  // SHA-256 of "NEW2027" — global cap of 500 unique redemptions.
+  '501bfbe4297ae7cdf30c62d49e68a7e92695344c9e9fb3085d1da85ef1f49519': {
+    label: 'Premium Student (NEW2027)',
+    maxUses: 500
+  }
+};
+
+function loadRedeemUsage() {
+  try {
+    if (!fs.existsSync(REDEEM_USAGE_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(REDEEM_USAGE_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveRedeemUsage(data) {
+  const tmpPath = `${REDEEM_USAGE_FILE}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+  fs.renameSync(tmpPath, REDEEM_USAGE_FILE);
+}
+
+function findPromoByCode(rawCode) {
+  const normalized = String(rawCode || '').trim().toUpperCase();
+  if (!normalized || normalized.length > 64) return null;
+  const digest = crypto.createHash('sha256').update(normalized, 'utf8').digest('hex');
+  const digestBuf = Buffer.from(digest, 'hex');
+  for (const [expectedHex, meta] of Object.entries(PROMO_CODES)) {
+    const expectedBuf = Buffer.from(expectedHex, 'hex');
+    if (digestBuf.length === expectedBuf.length && crypto.timingSafeEqual(digestBuf, expectedBuf)) {
+      return { digest, ...meta };
+    }
+  }
+  return null;
+}
 
 const STRIPE_PLAN_CONFIG = {
   pro_yearly: {
@@ -161,6 +202,54 @@ app.get('/api/payments/config', (req, res) => {
   const hasAnyPlan = Object.values(plans).some(Boolean);
   const configured = Boolean(getStripeClient()) && hasAnyPlan;
   res.status(200).json({ configured, plans });
+});
+
+app.post('/api/redeem-code', limitResetAttempts, (req, res) => {
+  const { code, client_id: clientId } = req.body || {};
+  const promo = findPromoByCode(code);
+  if (!promo) {
+    return res.status(400).json({ status: 'FAILED', message: 'Invalid promo code.' });
+  }
+  const safeClient = typeof clientId === 'string' && /^[a-f0-9]{16,64}$/i.test(clientId)
+    ? clientId.toLowerCase()
+    : crypto.createHash('sha256').update(String(req.socket.remoteAddress || 'unknown')).digest('hex').slice(0, 32);
+
+  const usage = loadRedeemUsage();
+  const entry = usage[promo.digest] || { count: 0, clients: [] };
+  if (!Array.isArray(entry.clients)) entry.clients = [];
+
+  if (entry.clients.includes(safeClient)) {
+    return res.status(200).json({
+      status: 'SUCCESS',
+      plan: promo.label,
+      remaining: Math.max(0, promo.maxUses - entry.count),
+      limit: promo.maxUses,
+      already_claimed_by_device: true
+    });
+  }
+
+  if (entry.count >= promo.maxUses) {
+    return res.status(410).json({
+      status: 'EXHAUSTED',
+      message: `This promo code has reached its ${promo.maxUses}-user limit.`
+    });
+  }
+
+  entry.count += 1;
+  entry.clients.push(safeClient);
+  usage[promo.digest] = entry;
+  try {
+    saveRedeemUsage(usage);
+  } catch (err) {
+    return res.status(500).json({ status: 'ERROR', message: 'Could not persist promo redemption.' });
+  }
+
+  return res.status(200).json({
+    status: 'SUCCESS',
+    plan: promo.label,
+    remaining: Math.max(0, promo.maxUses - entry.count),
+    limit: promo.maxUses
+  });
 });
 
 app.post('/api/create-checkout-session', async (req, res) => {

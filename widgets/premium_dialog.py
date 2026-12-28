@@ -102,6 +102,51 @@ def verify_redeem_code(code: str, already_redeemed: set[str] | None = None) -> t
     return False, "Invalid redeem code.", digest
 
 
+def _csv_safe(value):
+    """Neutralize spreadsheet formula injection in exported CSV cells."""
+    text = str(value if value is not None else "")
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
+def _get_anonymous_client_id() -> str:
+    """Derive a stable anonymous hash for promo deduplication."""
+    import platform
+    raw = f"{platform.node()}:{os.path.expanduser('~')}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def redeem_promo_online(code: str, timeout: float = 5.0) -> tuple[bool, str]:
+    """Redeem a limited-seat promo code (e.g. NEW2027, first 500 users) via the server."""
+    normalized = str(code or "").strip().upper()
+    if not normalized or len(normalized) > 64:
+        return False, "Enter a valid promo code."
+
+    url = f"{resolve_payment_api_base()}/api/redeem-code"
+    payload = json.dumps({"code": normalized, "client_id": _get_anonymous_client_id()}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("status") == "SUCCESS":
+                return True, str(data.get("plan") or "Premium Student")
+            return False, str(data.get("message") or "Could not redeem promo code.")
+    except urllib.error.HTTPError as err:
+        try:
+            body = json.loads(err.read().decode("utf-8"))
+            return False, str(body.get("message") or "Invalid or expired promo code.")
+        except Exception:
+            return False, "Invalid or expired promo code."
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
+        return False, "Promo verification server is unreachable. Check your connection or BUDGETWISE_PAYMENT_API."
+
+
 def verify_checkout_session(session_id: str, timeout: float = 5.0) -> tuple[bool, str]:
     """Verify a Stripe Checkout session ID with the configured payment server."""
     session_id = str(session_id or "").strip()
@@ -204,7 +249,7 @@ class UpgradePlanDialog(QDialog):
 
         act_row = QHBoxLayout()
         self.session_input = QLineEdit()
-        self.session_input.setPlaceholderText("cs_live_... or BW-XXXX-XXXX-XXXX")
+        self.session_input.setPlaceholderText("cs_live_... , NEW2027 , or BW-XXXX-XXXX-XXXX")
         btn_activate = QPushButton("Activate")
         btn_activate.setFixedHeight(36)
         btn_activate.setStyleSheet(
@@ -242,7 +287,10 @@ class UpgradePlanDialog(QDialog):
             self.accept()
             return
 
-        ok, message = verify_checkout_session(raw)
+        if raw.startswith("cs_"):
+            ok, message = verify_checkout_session(raw)
+        else:
+            ok, message = redeem_promo_online(raw)
         if not ok:
             self.status_lbl.setStyleSheet("color: #FCA5A5; font-size: 11px;")
             self.status_lbl.setText(message)
@@ -525,5 +573,5 @@ class CategoryExportDialog(QDialog):
             writer = csv.writer(handle)
             writer.writerow(["Date", "Description", "Category", "Formatted", "Amount"])
             for item in self.transactions:
-                writer.writerow(list(item[:5]))
+                writer.writerow([_csv_safe(col) for col in item[:5]])
         QMessageBox.information(self, "Export Complete", f"Saved CSV to:\n{path}")
