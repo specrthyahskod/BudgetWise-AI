@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from typing import Callable, Optional, Tuple
 
-APP_VERSION = "2.2.7"
+APP_VERSION = "2.2.8"
 RELEASES_API_URL = "https://api.github.com/repos/specrthyahskod/BudgetWise-AI/releases/latest"
 RELEASES_PAGE_URL = "https://github.com/specrthyahskod/BudgetWise-AI/releases/latest"
 

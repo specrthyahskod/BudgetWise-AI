@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -74,6 +76,30 @@ def resolve_plans_url() -> str:
 def resolve_payment_api_base() -> str:
     """Return the payment server base URL used to verify Stripe checkout sessions."""
     return os.environ.get("BUDGETWISE_PAYMENT_API", "http://localhost:5000").rstrip("/")
+
+
+# SHA-256 digest of the single-use owner redeem code (plaintext is never stored here).
+ONE_TIME_REDEEM_HASHES = {
+    "2fa8b084163cf2418c5ab208432563de0d0d2e4a2e2c0343b22b10f61249f5df": "Lifetime Owner Access",
+}
+
+
+def verify_redeem_code(code: str, already_redeemed: set[str] | None = None) -> tuple[bool, str, str]:
+    """Validate a one-time redeem code by SHA-256 digest.
+
+    Returns (is_valid, plan_label_or_error, code_digest).
+    """
+    normalized = str(code or "").strip().upper()
+    if not re.fullmatch(r"BW-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}", normalized):
+        return False, "", ""
+    digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    used = already_redeemed or set()
+    if digest in used:
+        return False, "This redeem code has already been used.", digest
+    for expected_hash, label in ONE_TIME_REDEEM_HASHES.items():
+        if hmac.compare_digest(digest, expected_hash):
+            return True, label, digest
+    return False, "Invalid redeem code.", digest
 
 
 def verify_checkout_session(session_id: str, timeout: float = 5.0) -> tuple[bool, str]:
@@ -172,13 +198,13 @@ class UpgradePlanDialog(QDialog):
         sep.setStyleSheet("background-color: #1E293B; border: none; margin: 4px 0;")
         layout.addWidget(sep)
 
-        act_lbl = QLabel("Already purchased? Paste your checkout session ID:")
+        act_lbl = QLabel("Have a checkout session ID or redeem code?")
         act_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
         layout.addWidget(act_lbl)
 
         act_row = QHBoxLayout()
         self.session_input = QLineEdit()
-        self.session_input.setPlaceholderText("cs_live_... or cs_test_...")
+        self.session_input.setPlaceholderText("cs_live_... or BW-XXXX-XXXX-XXXX")
         btn_activate = QPushButton("Activate")
         btn_activate.setFixedHeight(36)
         btn_activate.setStyleSheet(
@@ -196,7 +222,27 @@ class UpgradePlanDialog(QDialog):
         layout.addWidget(self.status_lbl)
 
     def _on_activate(self):
-        ok, message = verify_checkout_session(self.session_input.text())
+        raw = self.session_input.text().strip()
+        if raw.upper().startswith("BW-"):
+            from utils.user_data_manager import UserDataManager
+            dm = UserDataManager()
+            all_accounts = dm.load_data()
+            used = set(all_accounts.get("_redeemed_codes", []))
+            ok, message, digest = verify_redeem_code(raw, used)
+            if not ok:
+                self.status_lbl.setStyleSheet("color: #FCA5A5; font-size: 11px;")
+                self.status_lbl.setText(message or "Invalid redeem code.")
+                return
+            used.add(digest)
+            all_accounts["_redeemed_codes"] = sorted(used)
+            dm.save_data(all_accounts)
+            self.status_lbl.setStyleSheet("color: #34D399; font-size: 11px;")
+            self.status_lbl.setText(f"Activated: {message}")
+            self.premium_activated.emit(message)
+            self.accept()
+            return
+
+        ok, message = verify_checkout_session(raw)
         if not ok:
             self.status_lbl.setStyleSheet("color: #FCA5A5; font-size: 11px;")
             self.status_lbl.setText(message)
