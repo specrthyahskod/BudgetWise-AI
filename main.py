@@ -7,9 +7,10 @@ from datetime import datetime
 
 from PyQt5.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame
+    QStackedWidget, QTextEdit, QLineEdit, QPushButton, QFrame, QMessageBox
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, pyqtSignal, QObject
+import webbrowser
 from PyQt5.QtGui import QFont, QPixmap, QBrush, QPalette, QColor, QIcon
 
 from pages.login import Login
@@ -272,13 +273,48 @@ class AffordabilityChatPanel(QWidget):
         </div>"""
         self.chat_history.append(assistant_card)
 
+class _UpdateSignals(QObject):
+    update_available = pyqtSignal(dict)
+
+
 class BudgetWiseApp(QWidget):
     def __init__(self):
         super().__init__()
         self.afford_btn = None
         self.reset_service_thread = None
+        self._update_signals = _UpdateSignals()
+        self._update_signals.update_available.connect(self.prompt_update_available)
         self.start_local_reset_service()
         self.init_ui()
+        self.start_update_check()
+
+    def start_update_check(self):
+        if os.environ.get("BUDGETWISE_DISABLE_UPDATE_CHECK") == "1":
+            return
+
+        def worker():
+            try:
+                from utils.updater import check_for_update
+                info = check_for_update()
+                if info:
+                    self._update_signals.update_available.emit(info)
+            except Exception:
+                return
+
+        threading.Thread(target=worker, name="BudgetWiseUpdateCheck", daemon=True).start()
+
+    def prompt_update_available(self, info: dict):
+        latest = info.get("latest_version", "")
+        url = info.get("release_url", "https://github.com/specrthyahskod/BudgetWise-AI/releases/latest")
+        reply = QMessageBox.information(
+            self,
+            "Update Available",
+            f"BudgetWise AI v{latest} is available.\n\nWould you like to open the download page?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if reply == QMessageBox.Yes:
+            webbrowser.open(url)
 
     def start_local_reset_service(self):
         if os.environ.get("BUDGETWISE_DISABLE_LOCAL_RESET_SERVER") == "1":

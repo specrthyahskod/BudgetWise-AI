@@ -977,6 +977,31 @@ class home(QWidget):
         sidebar_layout.addWidget(self.sidebar_country_combo)
         sidebar_layout.addStretch()
 
+        btn_feedback = QPushButton("💬 Send Feedback")
+        btn_feedback.setFixedHeight(34)
+        btn_feedback.setToolTip("Suggest a feature or report a bug")
+        btn_feedback.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                color: #94A3B8;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                text-align: left;
+                padding-left: 12px;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background-color: #1E293B;
+                color: #38BDF8;
+                border-color: #38BDF8;
+            }
+        """)
+        btn_feedback.clicked.connect(
+            lambda: webbrowser.open("https://github.com/specrthyahskod/BudgetWise-AI/issues/new/choose")
+        )
+        sidebar_layout.addWidget(btn_feedback)
+
         self.content_widget = QWidget()
         self.content_widget.setStyleSheet("background-color: #0F172A;")
 

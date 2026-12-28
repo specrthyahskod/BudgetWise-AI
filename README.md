@@ -23,8 +23,9 @@
 
 ---
 
-<!-- TODO: Replace with 1-2 screenshots or a short 10s GIF of the desktop dashboard & Finola sidebar -->
-> **Tip:** Add a screenshot or short demo GIF here (`docs/screenshots/dashboard.png`) so visitors immediately see the app in action.
+## Feature Walkthrough
+
+Watch the quick walkthrough video: **[docs/media/budgetwise-demo.mp4](docs/media/budgetwise-demo.mp4)** (1280×720, ~26s).
 
 ---
 
