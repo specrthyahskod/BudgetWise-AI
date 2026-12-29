@@ -87,6 +87,7 @@ class WorkCalendarDialog(QDialog):
 
         self.calendar = QCalendarWidget()
         self.calendar.setGridVisible(False)
+        self.calendar.setMaximumDate(QDate.currentDate())
         self.calendar.setVerticalHeaderFormat(QCalendarWidget.NoVerticalHeader)
         self.calendar.setStyleSheet("""
             QCalendarWidget {
@@ -159,6 +160,9 @@ class WorkCalendarDialog(QDialog):
 
     def toggle_selected_date(self):
         selected_qdate = self.calendar.selectedDate()
+        if selected_qdate > QDate.currentDate():
+            QMessageBox.warning(self, "Future Date Not Allowed", "You cannot log work shifts for future dates.")
+            return
         date_str = selected_qdate.toString("yyyy-MM-dd")
         if date_str in self.work_days:
             self.work_days.remove(date_str)
@@ -180,76 +184,166 @@ class WorkCalendarDialog(QDialog):
 class EmergencyFundDialog(QDialog):
     def __init__(self, current_fund, remaining_savings, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Emergency Vault Control")
-        self.setFixedSize(340, 260)
-        self.current_fund = current_fund
-        self.remaining_savings = remaining_savings
+        self.setWindowTitle("Emergency Vault")
+        self.setFixedSize(410, 420)
+        self.current_fund = float(current_fund)
+        self.remaining_savings = float(remaining_savings)
+        self.is_locked = self.remaining_savings >= 500.0
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #090E1A;
+                color: #F1F5F9;
+                font-family: 'Segoe UI', Arial, sans-serif;
+            }
+            QLabel { color: #F1F5F9; background: transparent; border: none; }
+            QLineEdit {
+                background-color: #0D1424;
+                color: #F8FAFC;
+                border: 1px solid #293855;
+                border-radius: 10px;
+                padding: 0 12px;
+                font-size: 14px;
+                font-weight: 600;
+            }
+            QLineEdit:focus { border: 1px solid #38BDF8; }
+        """)
         self.init_ui()
 
     def init_ui(self):
-        layout = QVBoxLayout()
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(10)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 22)
+        layout.setSpacing(12)
 
-        title = QLabel("🛡️ Emergency Fund Vault")
-        title.setFont(QFont("Segoe UI", 12, QFont.Bold))
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        header_row = QHBoxLayout()
+        title = QLabel("🛡️  Emergency Vault")
+        title.setFont(QFont("Segoe UI", 15, QFont.Bold))
+        lock_pill = QLabel("🔒 Locked" if self.is_locked else "🔓 Unlocked")
+        lock_pill.setStyleSheet(
+            "background-color: rgba(245, 158, 11, 0.14); color: #FCD34D; border: 1px solid rgba(245, 158, 11, 0.4);"
+            "border-radius: 12px; padding: 4px 10px; font-size: 11px; font-weight: 700;"
+            if self.is_locked
+            else "background-color: rgba(16, 185, 129, 0.14); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4);"
+            "border-radius: 12px; padding: 4px 10px; font-size: 11px; font-weight: 700;"
+        )
+        header_row.addWidget(title)
+        header_row.addStretch()
+        header_row.addWidget(lock_pill)
+        layout.addLayout(header_row)
 
-        self.info_label = QLabel(f"Vault Balance: ${self.current_fund:.2f}\nFortnight Savings: ${self.remaining_savings:.2f}")
-        self.info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card = QFrame()
+        card.setStyleSheet(
+            "QFrame { background-color: #0D1424; border: 1px solid #1E293B;"
+            "border-top: 3px solid #10B981; border-radius: 14px; }"
+        )
+        c_lyt = QVBoxLayout(card)
+        c_lyt.setContentsMargins(18, 16, 18, 16)
+        c_lyt.setSpacing(4)
+
+        lbl_cap = QLabel("VAULT BALANCE")
+        lbl_cap.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        lbl_cap.setStyleSheet("color: #64748B; letter-spacing: 0.6px;")
+
+        lbl_bal = QLabel(f"${self.current_fund:,.2f}")
+        lbl_bal.setFont(QFont("Segoe UI", 26, QFont.Bold))
+        lbl_bal.setStyleSheet("color: #34D399;")
+
+        self.info_label = QLabel(f"Fortnight Savings: <b>${self.remaining_savings:,.2f}</b>  ·  Withdraw unlocks below $500")
+        self.info_label.setStyleSheet("color: #94A3B8; font-size: 11px;")
+
+        c_lyt.addWidget(lbl_cap)
+        c_lyt.addWidget(lbl_bal)
+        c_lyt.addWidget(self.info_label)
+        layout.addWidget(card)
 
         self.amount_input = QLineEdit()
-        self.amount_input.setPlaceholderText("Enter Amount ($)")
-        self.amount_input.setFixedHeight(34)
+        self.amount_input.setPlaceholderText("Enter amount ($ AUD)")
+        self.amount_input.setFixedHeight(40)
+        layout.addWidget(self.amount_input)
+
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        for quick_val in (25, 50, 100, 200):
+            chip = QPushButton(f"${quick_val}")
+            chip.setFixedHeight(30)
+            chip.setStyleSheet("""
+                QPushButton {
+                    background-color: #111827; color: #CBD5E1;
+                    border: 1px solid #293855; border-radius: 8px; font-weight: 600; font-size: 12px;
+                }
+                QPushButton:hover { border-color: #38BDF8; color: #38BDF8; }
+            """)
+            chip.clicked.connect(lambda _, v=quick_val: self.amount_input.setText(str(v)))
+            chips.addWidget(chip)
+        layout.addLayout(chips)
+
+        self.status_label = QLabel("")
+        self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.status_label.setStyleSheet("color: #FCA5A5; font-size: 11px; font-weight: 600;")
+        layout.addWidget(self.status_label)
 
         btn_deposit = QPushButton("Deposit to Vault")
-        btn_deposit.setFixedHeight(34)
-        btn_deposit.setStyleSheet("background-color: #16A34A; color: white; font-weight: bold; border: none;")
+        btn_deposit.setFixedHeight(40)
+        btn_deposit.setStyleSheet("""
+            QPushButton {
+                background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #059669,stop:1 #10B981);
+                color: #FFFFFF; font-weight: 700; border-radius: 10px; border: none; font-size: 13px;
+            }
+            QPushButton:hover {
+                background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #10B981,stop:1 #34D399);
+            }
+        """)
         btn_deposit.clicked.connect(self.deposit)
 
         btn_withdraw = QPushButton("Withdraw Emergency Funds")
-        btn_withdraw.setFixedHeight(34)
-        btn_withdraw.setStyleSheet("background-color: #DC2626; color: white; font-weight: bold; border: none;")
+        btn_withdraw.setFixedHeight(38)
+        btn_withdraw.setStyleSheet("""
+            QPushButton {
+                background-color: #111827; color: #F87171;
+                font-weight: 700; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.45);
+            }
+            QPushButton:hover { background-color: rgba(239, 68, 68, 0.14); border-color: #EF4444; }
+        """)
         btn_withdraw.clicked.connect(self.withdraw)
 
-        layout.addWidget(title)
-        layout.addWidget(self.info_label)
-        layout.addWidget(self.amount_input)
         layout.addWidget(btn_deposit)
         layout.addWidget(btn_withdraw)
 
-        self.setLayout(layout)
+    def _parse_amount(self):
+        raw = self.amount_input.text().strip().replace("$", "").replace(",", "")
+        try:
+            val = float(raw)
+        except ValueError:
+            self.status_label.setText("Enter a valid numeric amount.")
+            return None
+        if not math.isfinite(val) or not 0 < val <= 1_000_000:
+            self.status_label.setText("Amount must be between $0.01 and $1,000,000.")
+            return None
+        self.status_label.setText("")
+        return val
 
     def deposit(self):
-        try:
-            val = float(self.amount_input.text().strip())
-            if not math.isfinite(val) or not 0 < val <= 1_000_000:
-                return
-            self.current_fund += val
-            self.accept()
-        except Exception:
-            pass
+        val = self._parse_amount()
+        if val is None:
+            return
+        self.current_fund += val
+        self.accept()
 
     def withdraw(self):
         if self.remaining_savings >= 500.0:
             QMessageBox.warning(
-                self, 
-                "🔒 Vault Locked!", 
-                f"Emergency withdrawal is locked!\n\nYour fortnight savings (${self.remaining_savings:.2f}) is $500 or more. The Emergency Fund can ONLY be touched when savings fall below $500 AUD."
+                self,
+                "🔒 Vault Locked!",
+                f"Emergency withdrawal is locked!\n\nYour fortnight savings (${self.remaining_savings:.2f}) is $500 or more. The Emergency Fund can ONLY be touched when savings fall below $500 AUD.",
             )
             return
-
-        try:
-            val = float(self.amount_input.text().strip())
-            if not math.isfinite(val) or not 0 < val <= 1_000_000:
-                return
-            if val > self.current_fund:
-                QMessageBox.warning(self, "Error", "Cannot withdraw more than current vault balance!")
-                return
-            self.current_fund -= val
-            self.accept()
-        except Exception:
-            pass
+        val = self._parse_amount()
+        if val is None:
+            return
+        if val > self.current_fund:
+            self.status_label.setText("Cannot withdraw more than current vault balance.")
+            return
+        self.current_fund -= val
+        self.accept()
 
     def get_fund(self):
         return self.current_fund
@@ -513,6 +607,7 @@ class AddTransactionDialog(QDialog):
 
         self.date_input = QDateEdit()
         self.date_input.setDate(QDate.currentDate())
+        self.date_input.setMaximumDate(QDate.currentDate())
         self.date_input.setCalendarPopup(True)
         self.date_input.setFixedHeight(34)
 
@@ -586,6 +681,10 @@ class AddTransactionDialog(QDialog):
                 return
         except Exception:
             self.error_label.setText("Enter a valid numeric amount.")
+            return
+
+        if self.date_input.date() > QDate.currentDate():
+            self.error_label.setText("Future dates are not allowed.")
             return
 
         self.accept()
