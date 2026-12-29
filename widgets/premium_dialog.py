@@ -38,8 +38,8 @@ RECURRING_KEYWORDS = (
 )
 
 BMC_URL = "https://buymeacoffee.com/lunarlord74"
-BMC_EXTRAS_URL = "https://buymeacoffee.com/lunarlord74/extras"
-BMC_MEMBERSHIP_URL = "https://buymeacoffee.com/lunarlord74/membership"
+BMC_YEARLY_URL = "https://buymeacoffee.com/lunarlord74/e/618475"
+BMC_LIFETIME_URL = "https://buymeacoffee.com/lunarlord74/e/618635"
 
 PREMIUM_FEATURE_NAMES = (
     "Daily Safe Spend",
@@ -227,17 +227,17 @@ class UpgradePlanDialog(QDialog):
             "color: #FFFFFF; border: none; border-radius: 9px; font-weight: 700; font-size: 13px; }"
             "QPushButton:hover { background-color: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #3B82F6,stop:1 #34D399); }"
         )
-        btn_web.clicked.connect(lambda: webbrowser.open(resolve_plans_url()))
+        btn_web.clicked.connect(lambda: webbrowser.open(BMC_YEARLY_URL))
         layout.addWidget(btn_web)
 
-        btn_bmc = QPushButton("☕  Lifetime Supporter Shop — $5 once")
+        btn_bmc = QPushButton("☕  Lifetime Supporter — $5 once")
         btn_bmc.setFixedHeight(36)
         btn_bmc.setStyleSheet(
             "QPushButton { background-color: #FFDD00; color: #090E1A; border: none;"
             "border-radius: 9px; font-weight: 800; }"
             "QPushButton:hover { background-color: #FDE047; }"
         )
-        btn_bmc.clicked.connect(lambda: webbrowser.open(BMC_EXTRAS_URL))
+        btn_bmc.clicked.connect(lambda: webbrowser.open(BMC_LIFETIME_URL))
         layout.addWidget(btn_bmc)
 
         sep = QFrame()
