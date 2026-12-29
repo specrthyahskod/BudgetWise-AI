@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import (
     QMenu, QFileDialog, QInputDialog
 )
 from PyQt5.QtCore import Qt, QDate, pyqtSignal, QSize
-from PyQt5.QtGui import QFont, QColor, QTextCharFormat, QPixmap, QIcon
+from PyQt5.QtGui import QFont, QColor, QTextCharFormat, QPixmap, QIcon, QPainter, QPainterPath
 
 from utils.manager import ThemeManager
 from utils.user_data_manager import UserDataManager
@@ -1401,6 +1401,15 @@ class home(QWidget):
         container_layout.addWidget(self.transactions_table)
 
         main_layout.addLayout(header_bar)
+
+        self.date_banner = QLabel(QDate.currentDate().toString("dddd, d MMMM yyyy"))
+        self.date_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.date_banner.setFont(QFont("Segoe UI", 9, QFont.Bold))
+        self.date_banner.setStyleSheet(
+            "color: #94A3B8; background: transparent; border: none; padding: 0; margin: 0; letter-spacing: 0.4px;"
+        )
+        main_layout.addWidget(self.date_banner)
+
         main_layout.addLayout(cards_layout)
         main_layout.addWidget(tools_frame)
         main_layout.addWidget(table_container, 1)
@@ -1413,13 +1422,35 @@ class home(QWidget):
 
     def update_avatar_display(self):
         if self.profile_pic_path and os.path.exists(self.profile_pic_path):
-            self.avatar_btn.setText("")
-            pixmap = QPixmap(self.profile_pic_path)
-            self.avatar_btn.setIcon(QIcon(pixmap))
-            self.avatar_btn.setIconSize(QSize(36, 36))
-        else:
-            self.avatar_btn.setIcon(QIcon())
-            self.avatar_btn.setText("👤")
+            source = QPixmap(self.profile_pic_path)
+            if not source.isNull():
+                size = 40
+                scaled = source.scaled(
+                    size, size,
+                    Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+                # Center-crop to square before masking to a circle.
+                x_off = max(0, (scaled.width() - size) // 2)
+                y_off = max(0, (scaled.height() - size) // 2)
+                cropped = scaled.copy(x_off, y_off, size, size)
+
+                circular = QPixmap(size, size)
+                circular.fill(Qt.transparent)
+                painter = QPainter(circular)
+                painter.setRenderHint(QPainter.Antialiasing, True)
+                path = QPainterPath()
+                path.addEllipse(0, 0, size, size)
+                painter.setClipPath(path)
+                painter.drawPixmap(0, 0, cropped)
+                painter.end()
+
+                self.avatar_btn.setText("")
+                self.avatar_btn.setIcon(QIcon(circular))
+                self.avatar_btn.setIconSize(QSize(size, size))
+                return
+        self.avatar_btn.setIcon(QIcon())
+        self.avatar_btn.setText("👤")
 
     def show_user_menu(self):
         menu = QMenu(self)
@@ -1442,6 +1473,9 @@ class home(QWidget):
             }
         """)
 
+        action_settings = menu.addAction("⚙️ Settings")
+        action_docs = menu.addAction("📁 Document Storage")
+        menu.addSeparator()
         action_change_pfp = menu.addAction("📷 Change Profile Picture")
         action_change_pass = menu.addAction("🔑 Change Password")
         menu.addSeparator()
@@ -1449,12 +1483,36 @@ class home(QWidget):
 
         selected_action = menu.exec_(self.avatar_btn.mapToGlobal(self.avatar_btn.rect().bottomLeft()))
 
-        if selected_action == action_change_pfp:
+        if selected_action == action_settings:
+            self.open_settings_dialog()
+        elif selected_action == action_docs:
+            self.open_document_storage_dialog()
+        elif selected_action == action_change_pfp:
             self.change_profile_picture()
         elif selected_action == action_change_pass:
             self.change_password()
         elif selected_action == action_logout:
             self.logout()
+
+    def open_settings_dialog(self):
+        from widgets.settings_docs import SettingsDialog
+        dlg = SettingsDialog(
+            budget_alert_threshold=self.budget_alert_threshold,
+            ai_strictness=self.ai_strictness,
+            report_export_path=self.report_export_path,
+            on_open_documents=self.open_document_storage_dialog,
+            parent=self,
+        )
+        if dlg.exec_() == QDialog.Accepted:
+            vals = dlg.get_values()
+            self.budget_alert_threshold = vals["budget_alert_threshold"]
+            self.ai_strictness = vals["ai_safespend_strictness"]
+            self.report_export_path = vals["report_export_path"]
+            self.save_state()
+
+    def open_document_storage_dialog(self):
+        from widgets.settings_docs import DocumentStorageDialog
+        DocumentStorageDialog(self.username, parent=self).exec_()
 
     def change_profile_picture(self):
         file_path, _ = QFileDialog.getOpenFileName(
