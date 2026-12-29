@@ -819,7 +819,7 @@ async def main(page: ft.Page):
     app_header = ft.Row(
         [
             ft.Row([
-                ft.Icon(ft.Icons.MONETIZATION_ON, color=ft.Colors.LIGHT_BLUE_400, size=24),
+                ft.Image(src="icon.png", width=26, height=26, border_radius=6),
                 ft.Text("BudgetWise AI", size=20, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_400),
             ]),
             ft.Row([header_user_tag, logout_btn])
