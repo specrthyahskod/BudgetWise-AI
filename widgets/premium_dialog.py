@@ -76,8 +76,8 @@ def resolve_plans_url() -> str:
 
 
 def resolve_payment_api_base() -> str:
-    """Return the payment server base URL used to verify Stripe checkout sessions."""
-    return os.environ.get("BUDGETWISE_PAYMENT_API", "http://localhost:5000").rstrip("/")
+    """Return the backend API base URL used for promo redemption and session checks."""
+    return os.environ.get("BUDGETWISE_PAYMENT_API", "https://budgetwise-payment-server.onrender.com").rstrip("/")
 
 
 # SHA-256 digest of the single-use owner redeem code (plaintext is never stored here).

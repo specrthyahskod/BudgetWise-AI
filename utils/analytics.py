@@ -39,7 +39,7 @@ def send_anonymous_ping(timeout: float = 3.0) -> bool:
     """Send a one-time-per-launch anonymous heartbeat. Fails silently offline."""
     if os.environ.get("BUDGETWISE_DISABLE_ANALYTICS") == "1":
         return False
-    base_url = os.environ.get("BUDGETWISE_PAYMENT_API", "http://localhost:5000").rstrip("/")
+    base_url = os.environ.get("BUDGETWISE_PAYMENT_API", "https://budgetwise-payment-server.onrender.com").rstrip("/")
     if not (base_url.startswith("https://") or base_url.startswith("http://localhost") or base_url.startswith("http://127.0.0.1")):
         return False
     payload = json.dumps({
