@@ -21,5 +21,7 @@ services:
         sync: false
       - key: REDEEM_USAGE_FILE
         value: /tmp/redeem_usage.json
+      - key: SYNC_STORE_FILE
+        value: /tmp/sync_store.json
       - key: ANALYTICS_ADMIN_KEY
         sync: false

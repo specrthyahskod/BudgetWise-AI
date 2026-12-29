@@ -767,12 +767,99 @@ async def main(page: ft.Page):
         bgcolor=ft.Colors.TEAL_700
     )
 
+    sync_key_field = ft.TextField(
+        label="Sync Key (same key as Windows app)",
+        hint_text="BW-...",
+        dense=True,
+    )
+    sync_status_text = ft.Text("Enter your Windows Sync Key to sync your budget across devices.", size=12, color=ft.Colors.GREY_400)
+
+    def sync_generate_click(e):
+        from sync_service import generate_sync_key
+        sync_key_field.value = generate_sync_key()
+        sync_status_text.value = "Generated a new key — paste this into Windows Settings → Cross-Device Sync."
+        sync_status_text.color = ft.Colors.LIGHT_BLUE_300
+        page.update()
+
+    async def sync_push_click(e):
+        from sync_service import push_sync_snapshot
+        key = (sync_key_field.value or "").strip()
+        payload = {
+            "schema": "budgetwise.sync.v1",
+            "username": auth_state["username"],
+            "current_balance": current_balance,
+            "weekly_budget": weekly_budget,
+            "transactions": transactions,
+        }
+        ok, msg = push_sync_snapshot(key, payload)
+        sync_status_text.value = msg
+        sync_status_text.color = ft.Colors.GREEN_400 if ok else ft.Colors.RED_400
+        page.update()
+
+    async def sync_pull_click(e):
+        nonlocal transactions, current_balance, weekly_budget
+        from sync_service import DESKTOP_TO_MOBILE_CATEGORY, pull_sync_snapshot
+        key = (sync_key_field.value or "").strip()
+        ok, data = pull_sync_snapshot(key)
+        if not ok:
+            sync_status_text.value = str(data)
+            sync_status_text.color = ft.Colors.RED_400
+            page.update()
+            return
+        payload = data.get("payload") or {}
+        raw_tx = payload.get("transactions")
+        if isinstance(raw_tx, list):
+            normalized = []
+            for t in raw_tx:
+                if not isinstance(t, dict):
+                    continue
+                try:
+                    cat = str(t.get("category", "Dining"))
+                    if cat not in {"Groceries", "Transport", "Dining", "Utilities", "Academic", "Entertainment"}:
+                        cat = DESKTOP_TO_MOBILE_CATEGORY.get(cat, "Dining")
+                    amt = float(t.get("amount", 0.0))
+                    if amt <= 0:
+                        continue
+                    normalized.append({
+                        "date": str(t.get("date", date.today().isoformat())),
+                        "description": str(t.get("description", "Item"))[:200],
+                        "category": cat,
+                        "amount": round(amt, 2),
+                    })
+                except (TypeError, ValueError):
+                    continue
+            transactions = normalized
+        if "current_balance" in payload:
+            try:
+                current_balance = float(payload["current_balance"])
+            except (TypeError, ValueError):
+                pass
+        if "weekly_budget" in payload:
+            try:
+                weekly_budget = float(payload["weekly_budget"])
+            except (TypeError, ValueError):
+                pass
+        await persist_ledger()
+        refresh_dashboard()
+        sync_status_text.value = f"Pulled {len(transactions)} transactions!"
+        sync_status_text.color = ft.Colors.GREEN_400
+        page.update()
+
     archive_view = ft.Column(
         controls=[
             ft.Text("Weekly backup", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.LIGHT_BLUE_300),
             ft.Text("Export a copy of this week’s expenses to keep as a backup.", size=12, color=ft.Colors.GREY_400),
             export_rcd_btn,
-            ft.Container(content=rcd_status_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8)
+            ft.Container(content=rcd_status_output, bgcolor=ft.Colors.BLUE_GREY_900, padding=14, border_radius=8),
+            ft.Divider(height=16),
+            ft.Text("Cross-Device Sync", size=18, weight=ft.FontWeight.BOLD, color=ft.Colors.GREEN_400),
+            sync_key_field,
+            ft.Row([
+                ft.ElevatedButton("Generate", on_click=sync_generate_click),
+                ft.ElevatedButton("Push", on_click=sync_push_click, bgcolor=ft.Colors.GREEN_700),
+                ft.ElevatedButton("Pull", on_click=sync_pull_click, bgcolor=ft.Colors.BLUE_700),
+            ], wrap=True),
+            ft.Container(content=sync_status_text, bgcolor=ft.Colors.BLUE_GREY_900, padding=12, border_radius=8),
         ],
         spacing=14,
         expand=True,

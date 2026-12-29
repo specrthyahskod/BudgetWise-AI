@@ -724,6 +724,7 @@ class home(QWidget):
         self.is_demo_mode = False
         self.is_premium = False
         self.premium_plan = ""
+        self.sync_key = ""
 
         self.init_ui()
 
@@ -766,6 +767,7 @@ class home(QWidget):
             self.report_export_path = user_info.get("report_export_path", os.path.join(os.path.expanduser("~"), "Desktop"))
             self.is_premium = bool(user_info.get("is_premium", False))
             self.premium_plan = str(user_info.get("premium_plan", ""))
+            self.sync_key = str(user_info.get("sync_key", ""))
             fn_date_str = user_info.get("fortnight_start_date", "")
             if fn_date_str:
                 self.fortnight_start_date = QDate.fromString(fn_date_str, "yyyy-MM-dd")
@@ -1006,6 +1008,7 @@ class home(QWidget):
             "report_export_path": self.report_export_path,
             "is_premium": self.is_premium,
             "premium_plan": self.premium_plan,
+            "sync_key": self.sync_key,
             "onboarding_completed": True
         }
         self.data_manager.save_data(all_accounts)
@@ -1494,13 +1497,61 @@ class home(QWidget):
         elif selected_action == action_logout:
             self.logout()
 
+    def _sync_push_to_cloud(self, sync_key: str):
+        from utils.sync_service import normalize_to_canonical, push_sync_snapshot
+        self.sync_key = str(sync_key or "").strip()
+        payload = {
+            "schema": "budgetwise.sync.v1",
+            "username": self.username,
+            "hourly_wage": self.hourly_wage,
+            "hours_per_shift": self.hours_per_shift,
+            "emergency_vault": self.emergency_vault,
+            "selected_country": self.selected_country,
+            "work_days": self.work_days,
+            "current_balance": self.total_budget,
+            "transactions": normalize_to_canonical(self.transactions_data),
+        }
+        ok, msg = push_sync_snapshot(self.sync_key, payload)
+        if ok:
+            self.save_state()
+        return ok, msg
+
+    def _sync_pull_from_cloud(self, sync_key: str):
+        from utils.sync_service import canonical_to_desktop_rows, pull_sync_snapshot
+        self.sync_key = str(sync_key or "").strip()
+        ok, data = pull_sync_snapshot(self.sync_key)
+        if not ok:
+            return False, str(data)
+        payload = data.get("payload") or {}
+        if isinstance(payload.get("transactions"), list):
+            self.transactions_data = canonical_to_desktop_rows(payload["transactions"])
+        if "hourly_wage" in payload:
+            try:
+                self.hourly_wage = float(payload["hourly_wage"])
+            except (TypeError, ValueError):
+                pass
+        if "emergency_vault" in payload:
+            try:
+                self.emergency_vault = float(payload["emergency_vault"])
+            except (TypeError, ValueError):
+                pass
+        if isinstance(payload.get("work_days"), list):
+            self.work_days = payload["work_days"]
+        self.populate_table()
+        self.recalculate_totals()
+        self.save_state()
+        return True, f"Pulled {len(self.transactions_data)} transactions ({data.get('updated_at', '')})"
+
     def open_settings_dialog(self):
         from widgets.settings_docs import SettingsDialog
         dlg = SettingsDialog(
             budget_alert_threshold=self.budget_alert_threshold,
             ai_strictness=self.ai_strictness,
             report_export_path=self.report_export_path,
+            sync_key=self.sync_key,
             on_open_documents=self.open_document_storage_dialog,
+            on_sync_push=self._sync_push_to_cloud,
+            on_sync_pull=self._sync_pull_from_cloud,
             parent=self,
         )
         if dlg.exec_() == QDialog.Accepted:
@@ -1508,6 +1559,7 @@ class home(QWidget):
             self.budget_alert_threshold = vals["budget_alert_threshold"]
             self.ai_strictness = vals["ai_safespend_strictness"]
             self.report_export_path = vals["report_export_path"]
+            self.sync_key = vals.get("sync_key", self.sync_key)
             self.save_state()
 
     def open_document_storage_dialog(self):

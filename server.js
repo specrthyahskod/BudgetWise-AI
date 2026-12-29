@@ -28,6 +28,30 @@ const resetAttempts = new Map();
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 20;
 
+const SYNC_STORE_FILE = process.env.SYNC_STORE_FILE || path.join(__dirname, 'sync_store.json');
+
+function loadSyncStore() {
+  try {
+    if (!fs.existsSync(SYNC_STORE_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(SYNC_STORE_FILE, 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function saveSyncStore(data) {
+  const tmpPath = `${SYNC_STORE_FILE}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(data), 'utf8');
+  fs.renameSync(tmpPath, SYNC_STORE_FILE);
+}
+
+function hashSyncKey(rawKey) {
+  const key = String(rawKey || '').trim();
+  if (key.length < 16 || key.length > 128) return null;
+  return crypto.createHash('sha256').update(key, 'utf8').digest('hex');
+}
+
 const ANALYTICS_FILE = process.env.ANALYTICS_FILE || path.join(__dirname, 'analytics_usage.json');
 
 function loadAnalytics() {
@@ -220,10 +244,48 @@ app.post('/api/webhook/stripe', express.raw({ type: 'application/json', limit: '
   return res.status(200).json({ received: true });
 });
 
-app.use(express.json({ limit: '16kb', strict: true }));
+app.use(express.json({ limit: '512kb', strict: true }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 20 }));
 
 app.use(express.static(path.join(__dirname, 'plans')));
+
+app.put('/api/sync/push', limitResetAttempts, (req, res) => {
+  const { sync_key: syncKey, payload } = req.body || {};
+  const hashed = hashSyncKey(syncKey);
+  if (!hashed) {
+    return res.status(400).json({ status: 'FAILED', message: 'Sync key must be between 16 and 128 characters.' });
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return res.status(400).json({ status: 'FAILED', message: 'Sync payload must be a JSON object.' });
+  }
+  const encoded = JSON.stringify(payload);
+  if (encoded.length > 256 * 1024) {
+    return res.status(413).json({ status: 'FAILED', message: 'Sync payload exceeds 256 KB limit.' });
+  }
+
+  const store = loadSyncStore();
+  const updatedAt = new Date().toISOString();
+  store[hashed] = { payload, updated_at: updatedAt };
+  try {
+    saveSyncStore(store);
+  } catch (err) {
+    return res.status(500).json({ status: 'ERROR', message: 'Could not save sync snapshot.' });
+  }
+  return res.status(200).json({ status: 'OK', updated_at: updatedAt });
+});
+
+app.get('/api/sync/pull', limitResetAttempts, (req, res) => {
+  const hashed = hashSyncKey(req.headers['x-sync-key']);
+  if (!hashed) {
+    return res.status(400).json({ status: 'FAILED', message: 'Missing or invalid x-sync-key header.' });
+  }
+  const store = loadSyncStore();
+  const record = store[hashed];
+  if (!record) {
+    return res.status(404).json({ status: 'NOT_FOUND', message: 'No synced data found for that key yet.' });
+  }
+  return res.status(200).json({ status: 'OK', payload: record.payload, updated_at: record.updated_at });
+});
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', timestamp: new Date().toISOString() });

@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -33,7 +34,7 @@ DIALOG_STYLE = """
         font-family: 'Segoe UI', Arial, sans-serif;
     }
     QLabel { color: #F1F5F9; background: transparent; border: none; }
-    QComboBox, QSpinBox {
+    QComboBox, QSpinBox, QLineEdit {
         background-color: #0D1424;
         color: #F8FAFC;
         border: 1px solid #293855;
@@ -79,14 +80,20 @@ class SettingsDialog(QDialog):
         budget_alert_threshold: int,
         ai_strictness: str,
         report_export_path: str,
+        sync_key: str = "",
         on_open_documents=None,
+        on_sync_push=None,
+        on_sync_pull=None,
         parent=None,
     ):
         super().__init__(parent)
         self.report_export_path = report_export_path
+        self.sync_key = str(sync_key or "")
         self.on_open_documents = on_open_documents
+        self.on_sync_push = on_sync_push
+        self.on_sync_pull = on_sync_pull
         self.setWindowTitle("Settings")
-        self.setFixedWidth(440)
+        self.setFixedWidth(470)
         self.setStyleSheet(DIALOG_STYLE)
         self._build_ui(budget_alert_threshold, ai_strictness)
 
@@ -139,6 +146,41 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(card)
 
+        # Cross-Device Sync card
+        sync_card = QFrame()
+        sync_card.setStyleSheet("QFrame { background-color: #0D1424; border: 1px solid #1E293B; border-radius: 12px; }")
+        s_lyt = QVBoxLayout(sync_card)
+        s_lyt.setContentsMargins(16, 12, 16, 12)
+        s_lyt.setSpacing(8)
+        s_lyt.addWidget(QLabel("☁️  Cross-Device Sync (Desktop ↔ Android):"))
+
+        key_row = QHBoxLayout()
+        self.sync_key_input = QLineEdit(self.sync_key)
+        self.sync_key_input.setPlaceholderText("Paste or generate a Sync Key (16+ chars)")
+        btn_gen = QPushButton("Generate")
+        btn_gen.setStyleSheet("background-color: #1E293B; color: #38BDF8; border: 1px solid #293855; border-radius: 6px; padding: 6px 10px; font-weight: 600;")
+        btn_gen.clicked.connect(self._generate_key)
+        key_row.addWidget(self.sync_key_input, 1)
+        key_row.addWidget(btn_gen)
+        s_lyt.addLayout(key_row)
+
+        sync_btns = QHBoxLayout()
+        btn_push = QPushButton("↑ Push to Cloud")
+        btn_push.setStyleSheet("background-color: #1E293B; color: #34D399; border: 1px solid rgba(16,185,129,0.4); border-radius: 6px; padding: 6px 10px; font-weight: 700;")
+        btn_push.clicked.connect(self._do_push)
+        btn_pull = QPushButton("↓ Pull from Cloud")
+        btn_pull.setStyleSheet("background-color: #1E293B; color: #60A5FA; border: 1px solid rgba(56,189,248,0.4); border-radius: 6px; padding: 6px 10px; font-weight: 700;")
+        btn_pull.clicked.connect(self._do_pull)
+        sync_btns.addWidget(btn_push)
+        sync_btns.addWidget(btn_pull)
+        s_lyt.addLayout(sync_btns)
+
+        self.lbl_sync_status = QLabel("Use the same Sync Key on Windows and Android.")
+        self.lbl_sync_status.setStyleSheet("color: #64748B; font-size: 11px;")
+        self.lbl_sync_status.setWordWrap(True)
+        s_lyt.addWidget(self.lbl_sync_status)
+        layout.addWidget(sync_card)
+
         if callable(self.on_open_documents):
             btn_docs = QPushButton("📁  Open Document Storage")
             btn_docs.setFixedHeight(36)
@@ -170,11 +212,32 @@ class SettingsDialog(QDialog):
             self.report_export_path = folder
             self.lbl_path.setText(folder)
 
+    def _generate_key(self):
+        from utils.sync_service import generate_sync_key
+        self.sync_key_input.setText(generate_sync_key())
+        self.lbl_sync_status.setStyleSheet("color: #38BDF8; font-size: 11px;")
+        self.lbl_sync_status.setText("New key generated — paste this exact key into your Android app.")
+
+    def _do_push(self):
+        if not callable(self.on_sync_push):
+            return
+        ok, msg = self.on_sync_push(self.sync_key_input.text().strip())
+        self.lbl_sync_status.setStyleSheet("color: #34D399; font-size: 11px;" if ok else "color: #FCA5A5; font-size: 11px;")
+        self.lbl_sync_status.setText(msg)
+
+    def _do_pull(self):
+        if not callable(self.on_sync_pull):
+            return
+        ok, msg = self.on_sync_pull(self.sync_key_input.text().strip())
+        self.lbl_sync_status.setStyleSheet("color: #34D399; font-size: 11px;" if ok else "color: #FCA5A5; font-size: 11px;")
+        self.lbl_sync_status.setText(msg)
+
     def get_values(self) -> dict:
         return {
             "budget_alert_threshold": self.spin_threshold.value(),
             "ai_safespend_strictness": self.combo_strict.currentText(),
             "report_export_path": self.report_export_path,
+            "sync_key": self.sync_key_input.text().strip(),
         }
 
 

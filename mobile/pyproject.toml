@@ -1,6 +1,6 @@
 [project]
 name = "budgetwise-ai-mobile"
-version = "2.2.10"
+version = "2.2.11"
 requires-python = ">=3.12,<3.13"
 
 [tool.flet]
