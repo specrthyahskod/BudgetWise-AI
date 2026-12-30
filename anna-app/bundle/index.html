@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BudgetWise AI</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="./app.js" type="module"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo-mark" aria-hidden="true">B$</div>
+          <div>
+            <h1>BudgetWise AI</h1>
+            <p id="date-banner" class="subtitle">Fortnightly Cycle Active</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="host-badge" class="pill pill-muted">Initializing…</span>
+          <button id="btn-demo" class="btn btn-ghost btn-sm" type="button">Load Demo Data</button>
+          <button id="btn-reset" class="btn btn-ghost btn-sm" type="button">Reset Fortnight</button>
+        </div>
+      </header>
+
+      <nav class="tabs" role="tablist" aria-label="BudgetWise AI sections">
+        <button class="tab active" data-tab="dashboard" role="tab" aria-selected="true" type="button">Dashboard</button>
+        <button class="tab" data-tab="forecast" role="tab" aria-selected="false" type="button">OLS Forecast</button>
+        <button class="tab" data-tab="finola" role="tab" aria-selected="false" type="button">Purchase Check</button>
+        <button class="tab" data-tab="visa" role="tab" aria-selected="false" type="button">Visa &amp; Tax</button>
+        <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">Cycle Setup</button>
+      </nav>
+
+      <main class="content">
+        <!-- DASHBOARD -->
+        <section id="tab-dashboard" class="tab-panel active" role="tabpanel">
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-blue">
+              <span class="kpi-label">Accrued Budget</span>
+              <strong id="kpi-budget" class="kpi-value">$0.00</strong>
+              <span id="kpi-budget-sub" class="kpi-sub">0.0h @ $24.66/hr</span>
+            </article>
+            <article class="kpi-card kpi-red">
+              <span class="kpi-label">Fortnight Expenses</span>
+              <strong id="kpi-spent" class="kpi-value">$0.00</strong>
+              <span id="kpi-spent-sub" class="kpi-sub">0.0% of budget</span>
+            </article>
+            <article class="kpi-card kpi-green">
+              <span class="kpi-label">Safe Balance</span>
+              <strong id="kpi-balance" class="kpi-value">$0.00</strong>
+              <span id="kpi-balance-sub" class="kpi-sub">After $0.00 vault reserve</span>
+            </article>
+          </div>
+
+          <div class="card progress-card">
+            <div class="progress-head">
+              <span>Fortnightly Spend Progress</span>
+              <span id="spend-pct-label" class="mono">0.0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="spend-progress-bar" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Log Expense</h2>
+              <span class="pill pill-accent">Auto-Categorized Locally</span>
+            </div>
+            <form id="tx-form" class="tx-form">
+              <input id="tx-desc" type="text" maxlength="80" placeholder="e.g. McDonalds lunch, Bus pass, Rent" required />
+              <input id="tx-amount" type="number" step="0.01" min="0.01" max="100000" placeholder="Amount ($)" required />
+              <input id="tx-day" type="number" min="1" max="14" value="1" title="Fortnight day (1–14)" required />
+              <select id="tx-category" aria-label="Category (auto-detected if left on Auto)">
+                <option value="Auto">Auto Detect</option>
+                <option value="Food">Food</option>
+                <option value="Transport">Transport</option>
+                <option value="Bills">Bills</option>
+                <option value="Housing">Housing</option>
+                <option value="Education">Education</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Health">Health</option>
+                <option value="Entertainment">Entertainment</option>
+                <option value="Other">Other</option>
+              </select>
+              <button class="btn btn-primary" type="submit">+ Add</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Fortnight Transactions</h2>
+              <button id="btn-export" class="btn btn-ghost btn-sm" type="button">Export JSON</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Date</th>
+                    <th>Description</th>
+                    <th>Category</th>
+                    <th class="num">Amount</th>
+                    <th class="num">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="tx-tbody"></tbody>
+              </table>
+              <p id="tx-empty" class="empty-state">No transactions logged yet. Add one above or click <strong>Load Demo Data</strong>.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- OLS FORECAST -->
+        <section id="tab-forecast" class="tab-panel" role="tabpanel">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>14-Day OLS Spend Velocity Forecaster</h2>
+                <p class="muted">Cumulative Ordinary Least Squares regression over your logged fortnight days.</p>
+              </div>
+              <span id="ols-status-badge" class="pill pill-accent">SOLVENT</span>
+            </div>
+            <div class="kpi-grid">
+              <article class="kpi-card kpi-blue">
+                <span class="kpi-label">Daily Velocity (Slope)</span>
+                <strong id="ols-slope" class="kpi-value">$0.00/d</strong>
+                <span class="kpi-sub">Cumulative linear trend</span>
+              </article>
+              <article class="kpi-card kpi-red">
+                <span class="kpi-label">Projected Day-14 Spend</span>
+                <strong id="ols-proj-spend" class="kpi-value">$0.00</strong>
+                <span id="ols-day-info" class="kpi-sub">Based on day 1 of 14</span>
+              </article>
+              <article class="kpi-card kpi-green">
+                <span class="kpi-label">Projected End Balance</span>
+                <strong id="ols-proj-bal" class="kpi-value">$0.00</strong>
+                <span class="kpi-sub">After vault protection</span>
+              </article>
+            </div>
+            <div class="chart-box">
+              <svg id="ols-chart" viewBox="0 0 640 220" role="img" aria-label="Cumulative spend vs OLS trend"></svg>
+            </div>
+            <p id="ols-advice" class="callout"></p>
+          </div>
+        </section>
+
+        <!-- PURCHASE CHECK (FINOLA) -->
+        <section id="tab-finola" class="tab-panel" role="tabpanel">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Finola Purchase Safety Check</h2>
+                <p class="muted">Deterministic affordability check against liquid balance, emergency vault &amp; work hours.</p>
+              </div>
+            </div>
+            <form id="check-form" class="check-form">
+              <input id="check-item" type="text" maxlength="80" placeholder="Item name (e.g. Headphones)" required />
+              <input id="check-cost" type="number" step="0.01" min="0.01" max="100000" placeholder="Price ($)" required />
+              <button class="btn btn-primary" type="submit">Check Affordability</button>
+            </form>
+            <div id="check-result" class="verdict-card hidden">
+              <div class="verdict-head">
+                <strong id="verdict-title">—</strong>
+                <span id="verdict-badge" class="pill">—</span>
+              </div>
+              <p id="verdict-summary" class="verdict-text"></p>
+              <div id="verdict-metrics" class="verdict-metrics"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISA & TAX -->
+        <section id="tab-visa" class="tab-panel" role="tabpanel">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-head">
+                <h2>Student Visa Hours (48h / 14d)</h2>
+                <span id="visa-badge" class="pill pill-green">COMPLIANT</span>
+              </div>
+              <p class="muted">Reference tracker for Australia's Subclass 500 fortnightly work-hour cap during study periods.</p>
+              <div class="form-row">
+                <label for="visa-hours-input">Scheduled / Worked Hours (Fortnight)</label>
+                <input id="visa-hours-input" type="number" step="0.5" min="0" max="168" value="0" />
+              </div>
+              <div class="progress-track lg">
+                <div id="visa-progress-bar" class="progress-fill"></div>
+              </div>
+              <p id="visa-summary" class="callout"></p>
+              <p class="fine-print">Reference only — scheduled course breaks and visa-specific exceptions may apply.</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h2>2026–27 AU Tax Estimator</h2>
+                <span class="pill pill-accent">Resident</span>
+              </div>
+              <p class="muted">Simplified resident estimate claiming the $18,200 tax-free threshold.</p>
+              <div class="form-row">
+                <label for="tax-wage">Hourly Wage ($ AUD)</label>
+                <input id="tax-wage" type="number" step="0.01" min="0" max="500" value="24.66" />
+              </div>
+              <div class="form-row">
+                <label for="tax-hours">Hours / Fortnight</label>
+                <input id="tax-hours" type="number" step="0.5" min="0" max="168" value="36" />
+              </div>
+              <div class="mini-grid">
+                <div class="mini-stat"><span>Gross / FN</span><strong id="tax-gross">$0.00</strong></div>
+                <div class="mini-stat"><span>Tax Withheld</span><strong id="tax-withheld">$0.00</strong></div>
+                <div class="mini-stat"><span>Net Take-Home</span><strong id="tax-net" class="green">$0.00</strong></div>
+                <div class="mini-stat"><span>Super (12%)</span><strong id="tax-super">$0.00</strong></div>
+              </div>
+              <p class="fine-print">Excludes Medicare levy, offsets, and individual tax circumstances.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS / CYCLE SETUP -->
+        <section id="tab-settings" class="tab-panel" role="tabpanel">
+          <div class="card">
+            <h2>Fortnight Cycle &amp; Emergency Vault</h2>
+            <p class="muted">All settings are saved locally inside Anna storage (zero cloud bank logins).</p>
+            <form id="settings-form" class="settings-grid">
+              <div class="form-row">
+                <label for="set-wage">Hourly Wage ($)</label>
+                <input id="set-wage" type="number" step="0.01" min="1" max="500" required />
+              </div>
+              <div class="form-row">
+                <label for="set-hours">Hours Worked This Fortnight</label>
+                <input id="set-hours" type="number" step="0.5" min="0" max="168" required />
+              </div>
+              <div class="form-row">
+                <label for="set-extra">Extra Starting Allowance / Savings ($)</label>
+                <input id="set-extra" type="number" step="0.01" min="0" max="1000000" required />
+              </div>
+              <div class="form-row">
+                <label for="set-vault">Emergency Vault Reserve ($)</label>
+                <input id="set-vault" type="number" step="0.01" min="0" max="1000000" required />
+              </div>
+              <div class="form-row">
+                <label for="set-day">Current Fortnight Day (1–14)</label>
+                <input id="set-day" type="number" min="1" max="14" required />
+              </div>
+              <div class="form-row form-actions">
+                <button class="btn btn-primary" type="submit">Save Settings</button>
+                <span id="settings-saved" class="saved-msg"></span>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
