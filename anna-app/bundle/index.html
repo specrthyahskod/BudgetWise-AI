@@ -55,7 +55,7 @@
 
           <div class="card progress-card">
             <div class="progress-head">
-              <span>Fortnightly Spend Progress</span>
+              <span>Fortnightly Spend Progress · <strong id="safe-daily-label" class="accent">Safe daily: $0.00/day</strong></span>
               <span id="spend-pct-label" class="mono">0.0%</span>
             </div>
             <div class="progress-track">
@@ -91,7 +91,10 @@
           <div class="card">
             <div class="card-head">
               <h2>Fortnight Transactions</h2>
-              <button id="btn-export" class="btn btn-ghost btn-sm" type="button">Export JSON</button>
+              <div class="btn-row">
+                <button id="btn-copy-json" class="btn btn-ghost btn-sm" type="button">Copy JSON</button>
+                <button id="btn-export" class="btn btn-ghost btn-sm" type="button">Export JSON</button>
+              </div>
             </div>
             <div class="table-wrap">
               <table>
@@ -213,6 +216,29 @@
               </div>
               <p class="fine-print">Excludes Medicare levy, offsets, and individual tax circumstances.</p>
             </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Study / Work Workload Matrix</h2>
+              <span id="matrix-badge" class="pill pill-green">BALANCED</span>
+            </div>
+            <p class="muted">Compare weekly university study load against part-time shift hours to avoid burnout.</p>
+            <div class="settings-grid">
+              <div class="form-row">
+                <label for="matrix-study">Weekly Study / Class Hours</label>
+                <input id="matrix-study" type="number" step="0.5" min="0" max="100" value="20" />
+              </div>
+              <div class="form-row">
+                <label for="matrix-work">Weekly Shift Hours</label>
+                <input id="matrix-work" type="number" step="0.5" min="0" max="100" value="16" />
+              </div>
+            </div>
+            <div class="mini-grid">
+              <div class="mini-stat"><span>Combined Weekly Load</span><strong id="matrix-total">36.0 hrs</strong></div>
+              <div class="mini-stat"><span>Est. Free / Rest Hours</span><strong id="matrix-free">76.0 hrs</strong></div>
+            </div>
+            <p id="matrix-advice" class="callout"></p>
           </div>
         </section>
 

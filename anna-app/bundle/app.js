@@ -145,6 +145,9 @@ function renderDashboard() {
   $("kpi-balance-sub").textContent = `After ${money(state.vaultReserve)} vault reserve`;
 
   $("spend-pct-label").textContent = `${pct.toFixed(1)}%`;
+  const remainingDays = Math.max(1, 14 - state.currentDay + 1);
+  const safeDaily = Math.max(0, safeBalance) / remainingDays;
+  $("safe-daily-label").textContent = `Safe daily: ${money(safeDaily)}/day (${remainingDays}d left)`;
   const bar = $("spend-progress-bar");
   bar.style.width = `${pct}%`;
   bar.className = "progress-fill " + (pct >= 90 ? "danger" : pct >= 70 ? "warn" : "ok");
@@ -311,6 +314,28 @@ function renderVisaAndTax() {
   $("tax-withheld").textContent = money(taxFn);
   $("tax-net").textContent = money(Math.max(0, grossFn - taxFn));
   $("tax-super").textContent = money(superFn);
+
+  // Study / Work Workload Matrix (assuming 56h/wk sleep = 112 waking hrs/wk)
+  const studyHrs = Math.max(0, Number($("matrix-study").value) || 0);
+  const workHrs = Math.max(0, Number($("matrix-work").value) || 0);
+  const totalHrs = studyHrs + workHrs;
+  const freeHrs = Math.max(0, 112 - totalHrs);
+  $("matrix-total").textContent = `${totalHrs.toFixed(1)} hrs`;
+  $("matrix-free").textContent = `${freeHrs.toFixed(1)} hrs`;
+  const mBadge = $("matrix-badge");
+  if (totalHrs >= 55) {
+    mBadge.textContent = "BURNOUT RISK";
+    mBadge.className = "pill pill-red";
+    $("matrix-advice").textContent = `Heavy week (${totalHrs.toFixed(1)}h study + work). Consider trimming optional shifts before deadlines.`;
+  } else if (totalHrs >= 45) {
+    mBadge.textContent = "STRETCHED";
+    mBadge.className = "pill pill-amber";
+    $("matrix-advice").textContent = `Busy week (${totalHrs.toFixed(1)}h combined). Protect your sleep window and plan meals ahead.`;
+  } else {
+    mBadge.textContent = "BALANCED";
+    mBadge.className = "pill pill-green";
+    $("matrix-advice").textContent = `Sustainable pace: ${totalHrs.toFixed(1)}h combined leaves ~${freeHrs.toFixed(1)} waking hours for rest and life.`;
+  }
 }
 
 function renderSettingsForm() {
@@ -430,8 +455,8 @@ function bindEvents() {
     }
   });
 
-  // Visa & Tax live updates
-  ["visa-hours-input", "tax-wage", "tax-hours"].forEach((id) => {
+  // Visa, Tax & Study/Work Matrix live updates
+  ["visa-hours-input", "tax-wage", "tax-hours", "matrix-study", "matrix-work"].forEach((id) => {
     $(id).addEventListener("input", renderVisaAndTax);
   });
 
@@ -482,15 +507,39 @@ function bindEvents() {
     renderAll();
   });
 
-  // Export JSON
+  // Copy JSON (sandboxed macOS WebView-friendly fallback)
+  $("btn-copy-json").addEventListener("click", async () => {
+    const btn = $("btn-copy-json");
+    const text = JSON.stringify(state, null, 2);
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied!";
+      } else {
+        throw new Error("clipboard unavailable");
+      }
+    } catch (_) {
+      btn.textContent = "Use Export";
+    }
+    setTimeout(() => { btn.textContent = "Copy JSON"; }, 1800);
+  });
+
+  // Export JSON (wrapped safely for sandboxed iframes)
   $("btn-export").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `budgetwise-fortnight-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `budgetwise-fortnight-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (_) {
+      $("btn-export").textContent = "Blocked in sandbox";
+      setTimeout(() => { $("btn-export").textContent = "Export JSON"; }, 2000);
+    }
   });
 }
 
