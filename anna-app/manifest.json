@@ -1,0 +1,34 @@
+{
+  "schema": 4,
+  "required_executas": [],
+  "tags": [
+    "budgeting",
+    "finance",
+    "students",
+    "visa-compliance",
+    "forecasting"
+  ],
+  "ui": {
+    "bundle": {
+      "format": "static-spa",
+      "entry": "index.html",
+      "external_origins": []
+    },
+    "views": [
+      {
+        "name": "main",
+        "title": "BudgetWise AI",
+        "default": true,
+        "default_size": { "w": 960, "h": 680 },
+        "min_size": { "w": 480, "h": 420 }
+      }
+    ],
+    "csp_overrides": {},
+    "state_merge": "last_writer_wins"
+  },
+  "dev": {
+    "fixtures": ["fixtures/*.jsonl"],
+    "seed_storage": {},
+    "user_id": 1
+  }
+}

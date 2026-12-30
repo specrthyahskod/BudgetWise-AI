@@ -1,0 +1,8 @@
+{
+  "slug": "budgetwise-ai",
+  "version": "1.0.0",
+  "name": "BudgetWise AI",
+  "tagline": "Privacy-first student budgeting, OLS forecasting & visa compliance",
+  "description": "Local-first financial companion built for international students and shift workers. Track fortnightly spending with automatic category detection, forecast your end-of-fortnight balance with cumulative Ordinary Least Squares (OLS) regression, run Finola purchase affordability checks before buying, monitor Australia's 48-hour fortnightly student visa work cap, protect an emergency reserve vault, and estimate 2026-27 Australian resident tax — all stored privately on-device with zero bank logins.",
+  "category": "productivity"
+}
