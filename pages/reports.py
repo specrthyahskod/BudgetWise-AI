@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import datetime
 from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
@@ -36,7 +37,8 @@ class FinancialReportPage(QWidget):
 
         logo_label = QLabel()
         logo_label.setFixedSize(38, 38)
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "BudgetWise_AI_logo.png")
+        base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        logo_path = os.path.join(base_dir, "assets", "BudgetWise_AI_logo.png")
         if os.path.exists(logo_path):
             pix = QPixmap(logo_path).scaled(38, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             logo_label.setPixmap(pix)
